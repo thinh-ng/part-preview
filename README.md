@@ -54,8 +54,12 @@ def stats(params):                  # optional, shown under the sliders
 - The model folder is put on `sys.path`, so `model.py` can import helper files next to it; give
   helpers names that other models will not reuse.
 
-Restart the server after adding or editing a model. At startup it rebuilds every model from its
-saved slider values, so the page never shows a mesh from an older `model.py`.
+A model is imported and built only when it is opened. When a file in its folder has changed since,
+it is imported again and a saved mesh older than that change is rebuilt, so the page never shows a
+mesh from an older `model.py` and no restart is needed.
+
+Each model has its own address, `/<id>` (for example `/coin_holder`); the back button returns to the
+previous model. Old `/?model=<id>` links are rewritten to that form.
 
 ## Deploy to the Pi
 

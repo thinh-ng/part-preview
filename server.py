@@ -9,6 +9,7 @@ stats(params) -> dict[str, str].
 from __future__ import annotations
 
 import argparse
+import ast
 import functools
 import http.server
 import importlib.util
@@ -55,6 +56,7 @@ class PreviewState:
     build_lock: threading.Lock = field(default_factory=threading.Lock)
     request_lock: threading.Lock = field(default_factory=threading.Lock)
     latest_request: dict[str, int] = field(default_factory=dict)
+    failed_stamp: dict[str, int] = field(default_factory=dict)   # model files stamp whose saved values failed to build
 
     def register_request(self, model_id: str) -> int:
         """Number a build request in arrival order, without waiting for a build that is running."""
@@ -80,17 +82,48 @@ def require_model_id(model_id: object) -> str:
     return model_id
 
 
-@functools.cache
+def files_stamp(model_id: str) -> int:
+    """Newest modification time, in ns, of the files in a model's folder."""
+    files = [f for f in (MODELS_DIR / model_id).rglob("*") if f.is_file() and "__pycache__" not in f.parts]
+    return max((f.stat().st_mtime_ns for f in files), default=0)
+
+
 def load_model(model_id: str) -> ModuleType:
-    """Import models/<id>/model.py. Its folder goes on sys.path so it can import files next to it."""
+    """Import models/<id>/model.py, again whenever a file in its folder has changed since the last import."""
+    return _import_model(model_id, files_stamp(model_id))
+
+
+@functools.lru_cache(maxsize=64)
+def _import_model(model_id: str, stamp: int) -> ModuleType:  # noqa: ARG001  (stamp is the cache key)
     folder = MODELS_DIR / model_id
-    sys.path.insert(0, str(folder))
+    for name, module in list(sys.modules.items()):   # helpers next to model.py must be re-read too
+        if Path(getattr(module, "__file__", "") or "").parent == folder:
+            del sys.modules[name]
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
     spec = importlib.util.spec_from_file_location(f"part_models.{model_id}", folder / "model.py")
     if spec is None or spec.loader is None:
         raise ApiError(500, f"cannot load model {model_id}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def model_name(model_id: str) -> str:
+    """NAME read from model.py without importing it, so listing models stays fast."""
+    tree = ast.parse((MODELS_DIR / model_id / "model.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if any(isinstance(t, ast.Name) and t.id == "NAME" for t in targets):
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                return node.value.value
+    return load_model(model_id).NAME
+
+
+def mesh_is_stale(model_id: str) -> bool:
+    """True when the saved mesh is missing or older than any file in the model's folder."""
+    built = mesh_version(model_id)
+    return not built or files_stamp(model_id) > built
 
 
 def clean_values(model: ModuleType, raw: dict[str, Any]) -> dict[str, float]:
@@ -164,13 +197,14 @@ def mesh_version(model_id: str) -> int:
         return 0
 
 
-def build(state: PreviewState, model_id: str, raw_values: dict[str, Any]) -> dict[str, Any]:
-    """Build a model and save its values and mesh, unless a newer build request has arrived meanwhile."""
+def build(state: PreviewState, model_id: str, raw_values: dict[str, Any], numbered: bool = True) -> dict[str, Any]:
+    """Build a model and save its values and mesh, unless a newer build request has arrived meanwhile.
+    An unnumbered build (the stale rebuild on open) never supersedes a user's queued build."""
     model = load_model(model_id)
     values = clean_values(model, raw_values)
-    number = state.register_request(model_id)
+    number = state.register_request(model_id) if numbered else None
     with state.build_lock:
-        if not state.is_latest(model_id, number):
+        if number is not None and not state.is_latest(model_id, number):
             return {"ok": False, "superseded": True}
         try:
             vertices, triangles, *colors = model.build(**values)
@@ -226,7 +260,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(self.list_models())
         elif route == ("GET", "/api/schema"):
             model_id = require_model_id(query.get("model"))
-            model = load_model(model_id)
+            try:
+                model = load_model(model_id)
+            except Exception as error:
+                log.warning("model %s failed to load: %s", model_id, error)
+                raise ApiError(500, f"model failed to load: {error}") from error
+            stamp = files_stamp(model_id)
+            # Built on first open, not at startup. A failure leaves version 0, so the page's own build shows the error.
+            if mesh_is_stale(model_id) and self.server_state.failed_stamp.get(model_id) != stamp:
+                result = build(self.server_state, model_id, saved_values(model_id, model), numbered=False)
+                if not result["ok"]:
+                    self.server_state.failed_stamp[model_id] = stamp
             with self.server_state.build_lock:
                 values = saved_values(model_id, model)
                 version = mesh_version(model_id)
@@ -251,7 +295,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         models = []
         for model_id in model_ids():
             try:
-                models.append({"id": model_id, "name": load_model(model_id).NAME})
+                models.append({"id": model_id, "name": model_name(model_id)})
             except Exception as error:  # one broken model must not hide the others
                 log.warning("model %s failed to load: %s", model_id, error)
                 models.append({"id": model_id, "name": model_id, "error": str(error)})
@@ -288,23 +332,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802  (name fixed by the base class)
         if self.path.startswith("/api/"):
             self.handle_api("GET")
-        else:
-            super().do_GET()
+            return
+        model_id = urlparse(self.path).path.strip("/")
+        if MODEL_ID.fullmatch(model_id) and model_id in model_ids():
+            self.path = "/index.html"   # /<id> is the page for that model
+        super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802  (name fixed by the base class)
         self.handle_api("POST")
-
-
-def rebuild_saved_meshes(state: PreviewState) -> None:
-    """Rebuild every model from its saved values; the page shows the saved mesh, which goes stale when model.py changes."""
-    for model_id in model_ids():
-        try:
-            result = build(state, model_id, saved_values(model_id, load_model(model_id)))
-        except Exception as error:  # one broken model must not stop the server from starting
-            log.warning("could not rebuild %s: %s", model_id, error)
-            continue
-        if not result["ok"]:
-            log.warning("rebuild of %s failed: %s", model_id, result.get("error"))
 
 
 def main() -> int:
@@ -319,7 +354,6 @@ def main() -> int:
         log.error("web/dist is missing; run `npm ci` and `npm run build` in web/ first")
         return 1
     Handler.server_state = PreviewState()
-    rebuild_saved_meshes(Handler.server_state)
     host_names = ["127.0.0.1", "localhost", *args.allow_host]
     Handler.allowed_hosts = frozenset(f"{name}:{args.port}" for name in host_names)
     server = http.server.ThreadingHTTPServer((args.host, args.port), Handler)

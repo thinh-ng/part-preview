@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import ModelPicker from "@/components/ModelPicker.vue"
 import ParamSliders from "@/components/ParamSliders.vue"
 import PartViewer from "@/components/PartViewer.vue"
@@ -42,6 +42,22 @@ const status = computed(() => {
   return schema.value ? "Ready" : "Loading..."
 })
 
+// `?model=<id>` is the old address form; it is still read and rewritten to `/<id>`.
+function modelInUrl(): string | null {
+  const fromPath = window.location.pathname.replace(/^\/+|\/+$/g, "")
+  return fromPath || new URLSearchParams(window.location.search).get("model")
+}
+
+// Each model has its own address, so it can be bookmarked and the back button returns to the last one.
+function showModelInUrl(id: string, replace: boolean): void {
+  const url = new URL(window.location.href)
+  url.searchParams.delete("model")
+  url.pathname = `/${id}`
+  if (url.href === window.location.href) return
+  if (replace) history.replaceState(null, "", url)
+  else history.pushState(null, "", url)
+}
+
 function readStoredModel(): string | null {
   try {
     return localStorage.getItem(STORAGE_KEY)
@@ -51,8 +67,14 @@ function readStoredModel(): string | null {
   }
 }
 
+// The first model shown replaces the address it was opened under; later picks add a history entry.
+let firstModelShown = false
 watch(selectedId, id => {
   if (!id) return
+  showModelInUrl(id, !firstModelShown)
+  firstModelShown = true
+  const name = models.value.find(model => model.id === id)?.name
+  document.title = name ? `${name} - Part preview` : "Part preview"
   droppedMesh.value = null
   droppedName.value = ""
   pageError.value = ""
@@ -73,8 +95,13 @@ async function loadModels(): Promise<void> {
   models.value = result.value
   modelsLoaded.value = true
   const usable = result.value.filter(model => !model.error)
-  const stored = readStoredModel()
-  selectedId.value = usable.find(model => model.id === stored)?.id ?? usable[0]?.id ?? null
+  const wanted = [modelInUrl(), readStoredModel()]
+  selectedId.value = wanted.map(id => usable.find(model => model.id === id)?.id).find(Boolean) ?? usable[0]?.id ?? null
+}
+
+function onPopState(): void {
+  const id = modelInUrl()
+  if (id && models.value.some(model => model.id === id && !model.error)) selectedId.value = id
 }
 
 function retry(): void {
@@ -105,7 +132,11 @@ async function onDrop(event: DragEvent): Promise<void> {
   selectedId.value = null
 }
 
-onMounted(() => void loadModels())
+onMounted(() => {
+  window.addEventListener("popstate", onPopState)
+  void loadModels()
+})
+onUnmounted(() => window.removeEventListener("popstate", onPopState))
 </script>
 
 <template>
