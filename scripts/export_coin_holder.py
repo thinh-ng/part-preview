@@ -25,7 +25,8 @@ import model  # noqa: E402
 SERVER = sys.argv[1] if len(sys.argv) > 1 else "http://pi4:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
-PROCESS = "0.12mm High Quality @BBL X2D"     # nearest preset to the owner's 0.1 mm; layer_height overridden below
+OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio
+FALLBACK_PROCESS = "0.12mm High Quality @BBL X2D"   # nearest Bambu preset to 0.1 mm; layer_height overridden below
 FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unknown brand
 # Owner preference "strength where it matters": 4 walls make the 1.68 mm snap arms solid wall lines;
 # arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
@@ -40,10 +41,11 @@ def saved_values():
     return values
 
 
-def resolve_system_preset(kind, name):
-    root = Path(os.environ.get("APPDATA", "")) / "BambuStudio" / "system" / "BBL" / kind
+def resolve_preset(kind, name):
+    """A Bambu Studio preset, the owner's own or a system one, with its `inherits` chain merged."""
+    base = Path(os.environ.get("APPDATA", "")) / "BambuStudio"
     by_name = {}
-    for path in root.rglob("*.json"):
+    for path in [*(base / "system" / "BBL" / kind).rglob("*.json"), *base.glob(f"user/*/{kind}/*.json")]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (ValueError, UnicodeDecodeError):
@@ -54,7 +56,10 @@ def resolve_system_preset(kind, name):
     def merged(n):
         data = by_name[n]
         return {**(merged(data["inherits"]) if data.get("inherits") else {}), **data}
-    return merged(name)
+    return merged(name) if name in by_name else None
+
+
+PROCESS = OWNER_PROCESS if resolve_preset("process", OWNER_PROCESS) else FALLBACK_PROCESS
 
 
 def same_value(a, b):
@@ -74,9 +79,9 @@ def with_stock_presets(settings):
     variant gets the preset's single value in every slot, so no value of the template filament survives."""
     settings["print_settings_id"] = PROCESS
     settings["filament_settings_id"] = [FILAMENT] * len(settings["filament_settings_id"])
-    filament = resolve_system_preset("filament", FILAMENT)
-    stock = {**resolve_system_preset("machine", settings["printer_settings_id"]), **filament,
-             **resolve_system_preset("process", PROCESS)}
+    filament = resolve_preset("filament", FILAMENT)
+    stock = {**resolve_preset("machine", settings["printer_settings_id"]), **filament,
+             **resolve_preset("process", PROCESS)}
     keep = {"name", "inherits", "from", "version", "type", "instantiation", "setting_id",
             "different_settings_to_system", "print_settings_id", "printer_settings_id", "filament_settings_id"}
     replaced, skipped = 0, []
@@ -138,7 +143,7 @@ def audit(settings, filament):
             have = settings[key] if isinstance(settings[key], list) else [settings[key]]
             if any(not same_value(h, want[0]) for h in have):
                 bad.append(f"{key}: {have} != preset {want}")
-    process = resolve_system_preset("process", PROCESS)
+    process = resolve_preset("process", PROCESS)
     for key, value in process.items():
         if key in settings and key not in PRINT_OVERRIDES and not isinstance(value, list) \
                 and not isinstance(settings[key], list) and not same_value(settings[key], value) \
