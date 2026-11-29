@@ -1,6 +1,7 @@
-"""Export drawer boxes as one Bambu Studio 3MF, one plate per group of boxes.
+"""Export flat-bottom drawer boxes as one Bambu Studio 3MF, one plate per group of boxes.
 
-Boxes are given as COLSxROWSxHEIGHT (add 'r' to turn one 90° on the plate); ',' between boxes in a row,
+Boxes are given as COLSxROWSxHEIGHT (add 'r' to turn one 90° on the plate, 'o' for the first 43.75 x 45 mm
+cells instead of square ones); ',' between boxes in a row,
 ';' between rows on a plate, '/' between plates:
     python scripts/export_drawer_box.py "2x4x45,2x4x45,1x4x45;1x1x45,1x1x45" [out-name]
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
@@ -87,11 +88,16 @@ def same_value(a, b):
     return norm(a) == norm(b)
 
 
+# Owner: thickest stock layer for the 0.4 nozzle, for speed; these boxes have no fine detail.
+PROCESS = "0.24mm Standard @BBL X2D"
+
+
 def with_stock_presets(settings_text):
     """Reset every setting to the stock value of the presets this file names, so nothing a template project
     changed (or an older Bambu Studio profile froze in) carries into the export. Lists Bambu expands per
     nozzle variant keep their length; only same-shaped values are replaced."""
     settings = json.loads(settings_text)
+    settings["print_settings_id"] = PROCESS
     stock = {}
     stock.update(resolve_system_preset("machine", settings["printer_settings_id"]))
     stock.update(resolve_system_preset("filament", settings["filament_settings_id"][0]))
@@ -186,15 +192,19 @@ def rows_on_plate(rows):
 
 
 def parse(item):
-    """COLSxROWSxHEIGHT, with a trailing 'r' to lay the box turned 90° on the plate."""
+    """COLSxROWSxHEIGHT, with trailing 'r' (turned 90° on the plate) and 'o' (first-print cells) flags."""
     item = item.strip().lower()
-    turned = item.endswith("r")
-    cols, rows, height = item.rstrip("r").split("x")
-    return int(cols), int(rows), float(height), turned
+    turned, first = "r" in item, "o" in item
+    cols, rows, height = item.rstrip("ro").split("x")
+    return int(cols), int(rows), float(height), turned, first
 
 
-def box_mesh(c, r, h, turned):
-    mesh = mesh_of(model.box(c, r, h))
+def cell_d(first):
+    return model.FIRST_CELL_D if first else model.CELL_D
+
+
+def box_mesh(c, r, h, turned, first):
+    mesh = mesh_of(model.flat_box(c, r, h, cell_d(first)))
     if turned:
         mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 0, 1]))
         lo, hi = mesh.bounds
@@ -207,17 +217,17 @@ for plate_spec in SPEC.split("/"):
     rows, names = [], []
     for row_spec in plate_spec.split(";"):
         boxes = [parse(s) for s in row_spec.split(",") if s.strip()]
-        for c, r, h, _ in boxes:
+        for c, r, h, _, _ in boxes:
             model.check(c, r, h)
-        rows.append([(f"box {c}x{r} h{h:g}", box_mesh(c, r, h, t)) for c, r, h, t in boxes])
+        rows.append([(f"box {c}x{r} h{h:g}", box_mesh(c, r, h, t, f)) for c, r, h, t, f in boxes])
         names += [n for n, _ in rows[-1]]
     plates.append((", ".join(names), rows_on_plate(rows)))
 
 print("overhang check (each box with a copy stacked on it):")
-for c, r, h, _ in {parse(s) for p in SPEC.split("/") for rs in p.split(";") for s in rs.split(",") if s.strip()}:
-    lower = model.box(c, r, h)
+for c, r, h, _, f in {parse(s) for p in SPEC.split("/") for rs in p.split(";") for s in rs.split(",") if s.strip()}:
+    lower = model.flat_box(c, r, h, cell_d(f))
     require_no_overhang_contacts({"lower": mesh_in_place(lower),
-                                  "upper": mesh_in_place(lower.translate([0, 0, h - model.STACK_PITCH_LOSS]))})
+                                  "upper": mesh_in_place(lower.translate([0, 0, h - model.FLAT_STACK_PITCH_LOSS]))})
 COLUMNS = math.ceil(math.sqrt(len(plates)))
 
 FLAT_ROOF_LIMIT = 250.0   # mm²; one flat downward-facing area larger than this gets support
