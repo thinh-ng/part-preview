@@ -35,22 +35,22 @@ PARAMS = [
 
 # --- fixed values (mm); every value names its source ---
 # coins, their sources and their layout: coin_countries.py
-LAYER = 0.24                    # /printer process layer_height
+LAYER = 0.10                    # owner: 0.1 mm layers for a fine finish
 LINE = 0.42                     # /printer process line_width
 LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): coin free in its cavity
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
 LIP_OVER = 0.80                 # design choice: lip overlaps the coin rim; keeps the face of the coin visible
-LIP_BOTTOM = 5 * LAYER          # design choice: 1.2 mm floor ring under the stack
-TOP_SKIN = 3 * LAYER            # design choice: flat ring above the 45° lip underside
+LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
+TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45° lip underside
 SLIT = 1.0                      # design choice: slit behind each arm; wider than the largest overlap
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
 TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable in a pocket
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
-RECESS = 3 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
+RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 LABEL_H = 4.0                   # /fdm-design text: 4 mm or taller
 MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavities, slits and edges
 STRAIN_TARGET = 1.5             # design target (%): PETG has no data sheet in materials.json yet

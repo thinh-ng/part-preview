@@ -25,11 +25,11 @@ import model  # noqa: E402
 SERVER = sys.argv[1] if len(sys.argv) > 1 else "http://pi4:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
-PROCESS = "0.24mm Standard @BBL X2D"           # owner's selected process; the model's heights sit on 0.24 layers
+PROCESS = "0.12mm High Quality @BBL X2D"     # nearest preset to the owner's 0.1 mm; layer_height overridden below
 FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unknown brand
 # Owner preference "strength where it matters": 4 walls make the 1.68 mm snap arms solid wall lines;
-# arachne fills the narrow strips between slit and cavity without gaps.
-PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne"}
+# arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
+PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1"}
 OWNER_COLOUR = ["#A6A9AA"]
 
 
