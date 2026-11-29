@@ -13,6 +13,8 @@ MIN_AREA = 1.0             # mm²; smaller groups are mesh slivers
 
 
 def _groups(mesh, faces):
+    if len(faces) == 0:
+        return []
     sub = mesh.submesh([faces], append=True)
     return sub.split(only_watertight=False) if len(sub.faces) else []
 
