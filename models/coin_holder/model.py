@@ -21,15 +21,19 @@ from coin_countries import COUNTRIES, label
 NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign"]
-BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign"]
-SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)"]
+BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
+GRIP = ["None", "Grip ribs"]
+SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-    dict(key="overlap", label="Snap overlap per side (mm)", min=0.2, max=0.8, step=0.05, default=0.5),
+    dict(key="overlap", label="Snap overlap per side (mm)", min=0.2, max=1.6, step=0.05, default=1.0),
     dict(key="arm", label="Arm thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.68),
-    dict(key="arm_len", label="Arm length (mm)", min=8, max=16, step=0.5, default=14.0),
+    dict(key="arm_len", label="Arm length (mm)", min=8, max=20, step=0.5, default=16.0),
+    dict(key="grip", label="Grip inside the cradle", min=0, max=len(GRIP) - 1, step=1, default=1, options=GRIP),
+    dict(key="rib", label="Grip rib squeeze (mm)", min=0.05, max=0.5, step=0.05, default=0.2),
+    dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
-    dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=1, options=BACK),
+    dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
     dict(key="show", label="Show", min=0, max=len(SHOW) - 1, step=1, default=0, options=SHOW),
 ]
 
@@ -44,7 +48,8 @@ STACK_CLEAR = 0.40              # design choice: stack height margin over the ow
 LIP_OVER = 0.80                 # design choice: lip overlaps the coin rim; keeps the face of the coin visible
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
 TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45° lip underside
-SLIT = 1.0                      # design choice: slit behind each arm; wider than the largest overlap
+SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
+RIB_R = 0.8                     # design choice: grip rib radius; two ribs per cradle, one on each arm
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
@@ -53,7 +58,8 @@ BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 LABEL_H = 4.0                   # /fdm-design text: 4 mm or taller
 MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavities, slits and edges
-STRAIN_TARGET = 1.5             # design target (%): PETG has no data sheet in materials.json yet
+STRAIN_TARGET = 2.5             # design target (%) for the hand formula; FEA put the real strain at ~0.7x it,
+                                # PETG Basic breaks at 9.5 % (strength-check materials.json petg_basic)
 _GLYPHS = json.loads(pathlib.Path(__file__).with_name("coin_glyphs.json").read_text(encoding="utf-8"))
 SEG = 96
 GRANITE = (0.58, 0.58, 0.60)
@@ -80,8 +86,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     land = country(p)
     COINS, TOP_SIDE, BOTTOM_SIDE = land["coins"], land["top"], land["bottom"]
     y_ov, t_arm, arm_len = float(p["overlap"]), float(p["arm"]), float(p["arm_len"])
-    if y_ov > SLIT - 0.2:
-        raise ValueError("overlap is too large for the slit behind the arm; lower the snap overlap")
+    slit = max(SLIT_MIN, y_ov + 0.4)
     stack = {k: c["n"] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
     out = {}
@@ -91,11 +96,11 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         mouth = r - y_ov                       # half-width of the mouth at the edge
         e = math.sqrt(rc ** 2 - mouth ** 2)    # cavity centre inside the edge
         ri = rc + t_arm
-        ro = ri + SLIT
+        ro = ri + slit
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
         out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - LIP_OVER, e=e, ri=ri, ro=ro, mouth=mouth,
                       xs=math.sqrt(ro ** 2 - e ** 2), depth=e + rc, raise_floor=raise_floor,
-                      stack=stack[k], n=c["n"], t=c["t"], arm_len=arm_len, t_arm=t_arm)
+                      stack=stack[k], n=c["n"], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit)
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
@@ -122,7 +127,7 @@ def _slit_2d(c: dict) -> Polygon:
         mid = (c["ri"] + c["ro"]) / 2
         pts = [(hand * mid * math.cos(a), sign * mid * math.sin(a)) for a in angles]
         line = LineString(pts)
-        shapes.append(line.buffer(SLIT / 2, cap_style="round", quad_segs=12))
+        shapes.append(line.buffer(c["slit"] / 2, cap_style="round", quad_segs=12))
     return affinity.translate(unary_union(shapes), c["x"], c["y"])
 
 
@@ -246,6 +251,8 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
         return land["sign"], Mark(_text_rings(land["sign"], 10))
     if choice == "Name":
         return land["name"], _stack_text([(land["name"], 5.2)], 0)
+    if choice == "Native name, large":
+        return land["native"], _stack_text([(land["native"], 9.0)], 0)
     if choice == "Name + native name":
         return f"{land['name']} + {land['native']}", _stack_text([(land["name"], 4.4), (land["native"], 4.4)], 1.2)
     return None
@@ -283,6 +290,18 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     cone = mf.Manifold.cylinder(size["chamfer_h"], c["rc"], c["rl"], SEG).translate([0, 0, top])
     lip = mf.Manifold.cylinder(size["thick"] + 2, c["rl"], c["rl"], SEG).translate([0, 0, -1])
     return (cyl + cone + lip).translate([c["x"], c["y"], 0])
+
+
+def _ribs(c: dict, size: dict, squeeze: float) -> mf.Manifold:
+    """Two vertical ribs on the arms, halfway along each, reaching `squeeze` mm into the coin's edge."""
+    floor = LIP_BOTTOM + c["raise_floor"]
+    height = LIP_BOTTOM + size["slot"] - floor
+    angle = math.asin(c["e"] / c["rc"]) - c["arm_len"] / ((c["rc"] + c["ri"]) / 2) / 2
+    centre = c["r"] - squeeze + RIB_R
+    ribs = [mf.Manifold.cylinder(height, RIB_R, RIB_R, 24).translate(
+        [c["x"] + hand * centre * math.cos(angle), c["y"] + c["sign"] * centre * math.sin(angle), floor])
+        for hand in (1, -1)]
+    return ribs[0] + ribs[1]
 
 
 def _keep_out(cs: list[dict], size: dict):
@@ -345,6 +364,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str) -> t
             raise ValueError("no room for the back motif; pick another")
         back_rings = m.placed(s, 0, spine_y, mirror_y=True)
         info["back motif"] = f"{name}, {s * m.size[0]:.1f} x {s * m.size[1]:.1f} mm"
+        info["back size"] = (s * m.size[0], s * m.size[1])
     return front_rings, back_rings, info
 
 
@@ -372,12 +392,16 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     slits = unary_union([_slit_2d(c) for c in cs])
     cut.append(_to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
     front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
-    t = size["thick"]
-    if front:
+    t, weight = size["thick"], float(p["weight"])
+    if front:   # printed on top, where thin strokes come out clean; boldness is for the bed side only
         cut.append(mf.CrossSection(front, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
-        cut.append(mf.CrossSection(back, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, -1]))
+        face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
+        cut.append(face.extrude(RECESS + 1).translate([0, 0, -1]))
     solid = _checked(solid - mf.Manifold.batch_boolean(cut, mf.OpType.Add))
+    if GRIP[int(p["grip"])] == "Grip ribs":
+        solid = _checked(solid + mf.Manifold.batch_boolean([_ribs(c, size, float(p["rib"])) for c in cs],
+                                                           mf.OpType.Add))
     return solid, cs, size, info
 
 
@@ -409,7 +433,42 @@ def _test_cradle(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold:
     return _checked(solid ^ block)
 
 
+def test_overlaps(p: dict) -> list[float]:
+    return [round(float(p["overlap"]), 2)]   # owner: one test cradle per round, not a spread
+
+
+def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
+    """The largest-coin cradle, marked with its overlap on the bed side, and the back-face text as a thin strip,
+    in print orientation and laid out side by side."""
+    pieces = []
+    for o in test_overlaps(p):
+        q = dict(p, overlap=o, front=0, back=0)
+        solid, cs, size, _ = holder(q)
+        cradle = _test_cradle(solid, cs, size)
+        c = max(cs, key=lambda k: k["r"])
+        mark = Mark(_text_rings(f"{o:.1f}", LABEL_H))
+        scale = LABEL_H / mark.size[1]
+        x, y = c["x"], c["y"] - c["rc"] - (c["ro"] + 4 - c["rc"]) / 2
+        rings = mark.placed(scale, x, y, mirror_y=True)
+        cut = mf.CrossSection(rings, mf.FillRule.EvenOdd).offset(0.2, mf.JoinType.Round).extrude(RECESS + 1)
+        pieces.append((f"test cradle {o:.1f}", _checked(cradle - cut.translate([0, 0, -1]))))
+    solid, cs, size, info = holder(p)
+    if "back size" in info:
+        w, h = info["back size"]
+        y = _spine_y(cs)
+        strip = mf.Manifold.cube([w + 6, h + 6, 3]).translate([-(w + 6) / 2, y - (h + 6) / 2, -1])   # 2 mm: the text side only
+        pieces.append(("text test", _checked(solid ^ strip)))
+    laid, x = [], 0.0
+    for name, piece in pieces:
+        lo, hi = piece.bounding_box()[:3], piece.bounding_box()[3:]
+        laid.append((name, piece.translate([x - lo[0], -(lo[1] + hi[1]) / 2, 0])))
+        x += hi[0] - lo[0] + 5
+    return laid
+
+
 def parts(p: dict) -> list[tuple[str, mf.Manifold]]:
+    if SHOW[int(p["show"])] == "Test pieces":
+        return test_pieces(p)
     solid, cs, size, _ = holder(p)
     show = SHOW[int(p["show"])]
     if show == "Holder only":
@@ -444,6 +503,9 @@ def stats(p):
         flag = "ok" if strain <= STRAIN_TARGET else f"over {STRAIN_TARGET}% target"
         out[f"{c['key']} {country(p)['unit']} x{c['n']}"] = (f"stack {c['stack']:.1f} mm, floor +{c['raise_floor']:.2f}, "
                                              f"mouth {2 * c['mouth']:.2f} mm, arm strain {strain:.2f}% ({flag})")
-    out.update(info)
+    out.update({k: v for k, v in info.items() if isinstance(v, str)})
+    if GRIP[int(p["grip"])] == "Grip ribs":
+        out["grip ribs"] = f"2 per cradle, squeezing each coin {float(p['rib']):.2f} mm"
+    out["test cradle"] = f"{test_overlaps(p)[0]:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out

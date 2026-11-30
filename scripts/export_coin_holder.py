@@ -1,7 +1,8 @@
-"""Export the coin holder as a Bambu Studio 3MF with one plate holding the holder.
+"""Export the coin holder as a Bambu Studio 3MF with one plate holding the holder, or with `tests`, one plate of
+test pieces (the largest-coin cradle and the back text).
 
 Slider values come from a part-preview server (default: the Pi):
-    python scripts/export_coin_holder.py [server-url]
+    python scripts/export_coin_holder.py [server-url] [tests]
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
 """
 import json
@@ -22,7 +23,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "models" / "coin_holder"))
 import model  # noqa: E402
 
-SERVER = sys.argv[1] if len(sys.argv) > 1 else "http://pi4:8765"
+ARGS = [a for a in sys.argv[1:] if a != "tests"]
+TESTS = "tests" in sys.argv[1:]
+SERVER = ARGS[0] if ARGS else "http://pi4:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
 OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio
@@ -187,17 +190,30 @@ def render_png(meshes, size, colour, plate=False):
 
 
 values = saved_values()
-holder_solid, _, _, _ = model.holder(values)
-plates = [("Coin holder", [("coin holder", mesh_of(holder_solid))])]
+if TESTS:   # the tests bracket the model's default grip, whatever the sliders were left at
+    values = {**{q["key"]: q["default"] for q in model.PARAMS}, "country": values["country"]}
+    laid = model.test_pieces(values)
+    lo = np.min([piece.bounding_box()[:3] for _, piece in laid], axis=0)
+    hi = np.max([piece.bounding_box()[3:] for _, piece in laid], axis=0)
+    parts = []
+    for name, piece in laid:
+        b = np.asarray(piece.bounding_box())
+        centre = (b[:2] + b[3:5]) / 2 - (lo[:2] + hi[:2]) / 2
+        parts.append((name, mesh_of(piece), BED / 2 + centre[0], BED / 2 + centre[1]))
+    plates = [("Test pieces", parts)]
+else:
+    holder_solid, _, _, _ = model.holder(values)
+    plates = [("Coin holder", [("coin holder", mesh_of(holder_solid), BED / 2, BED / 2)])]
 for _, parts in plates:
-    for name, mesh in parts:
-        assert mesh.extents[0] <= BED - 20 and mesh.extents[1] <= BED - 20, f"{name} does not fit the plate"
+    for name, mesh, cx, cy in parts:
+        lo, hi = mesh.bounds[0][:2] + [cx, cy], mesh.bounds[1][:2] + [cx, cy]
+        assert lo.min() >= 10 and hi.max() <= BED - 10, f"{name} is closer than 10 mm to the plate edge"
 
 files, items, rels, objects_cfg, plates_cfg = {}, [], [], [], []
 next_id = 1
 for plate_index, (plate_name, parts) in enumerate(plates):
     instances = []
-    for name, mesh in parts:
+    for name, mesh, cx, cy in parts:
         mesh_id, wrapper_id = next_id, next_id + 1
         next_id += 2
         vertices = "".join(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in mesh.vertices)
@@ -209,7 +225,7 @@ for plate_index, (plate_name, parts) in enumerate(plates):
                        f'<triangles>{triangles}</triangles></mesh></object></resources><build/></model>')
         rels.append(f'<Relationship Target="/{path}" Id="rel-{len(rels) + 1}" '
                     'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>')
-        items.append((wrapper_id, mesh_id, path, BED / 2 + plate_index * PLATE_STRIDE, BED / 2))
+        items.append((wrapper_id, mesh_id, path, cx + plate_index * PLATE_STRIDE, cy))
         label = escape(name, {'"': "&quot;"})
         objects_cfg.append(f'<object id="{wrapper_id}"><metadata key="name" value="{label}"/>'
                            '<metadata key="extruder" value="1"/>'
@@ -253,12 +269,12 @@ files["3D/_rels/3dmodel.model.rels"] = ('<?xml version="1.0" encoding="UTF-8"?>\
 files["Metadata/model_settings.config"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>'
                                             + "".join(objects_cfg) + "".join(plates_cfg) + "</config>")
 for plate_index, (_, parts) in enumerate(plates):
-    placed = [m.copy().apply_translation([BED / 2, BED / 2, 0]) for _, m in parts]
+    placed = [m.copy().apply_translation([cx, cy, 0]) for _, m, cx, cy in parts]
     picture = render_png(placed, 512, OWNER_COLOUR[0], plate=True)
     files[f"Metadata/plate_{plate_index + 1}.png"] = picture
     files[f"Metadata/plate_no_light_{plate_index + 1}.png"] = picture
     files[f"Metadata/plate_{plate_index + 1}_small.png"] = render_png(placed, 128, OWNER_COLOUR[0], plate=True)
-cover = [plates[0][1][0][1]]
+cover = [m.copy().apply_translation([cx, cy, 0]) for _, m, cx, cy in plates[0][1]]
 for name, px in {"thumbnail_3mf.png": 512, "thumbnail_middle.png": 256, "thumbnail_small.png": 128}.items():
     files[f"Auxiliaries/.thumbnails/{name}"] = render_png(cover, px, OWNER_COLOUR[0])
 RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -278,12 +294,12 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
                                 '<Default Extension="config" ContentType="text/xml"/></Types>')
 
 land = model.country(values)["name"].lower()
-OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}.3mf"
+OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{'-tests' if TESTS else ''}.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
     for name, data in files.items():
         zf.writestr(name, data)
 for plate_name, parts in plates:
-    for name, mesh in parts:
+    for name, mesh, _, _ in parts:
         print(f"{plate_name}: {name} {mesh.extents.round(1).tolist()} mm, watertight {mesh.is_watertight}")
 print("wrote", OUT)
