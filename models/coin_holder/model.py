@@ -1,8 +1,9 @@
 """Pocket coin holder: four snap-in cradles, two on each long side, one PETG piece.
 
-Each cradle is a U: a half circle at the back and straight walls out to the edge. A coin slides in between the
-walls; a rounded bump at the end of each wall narrows the mouth, so the two walls (freed by slits) spread to let the
-coin pass, then the bumps close behind it and press it into the U. Lips above and below keep the stack in.
+Each cradle is a U: a half circle at the back and straight walls out to the edge. Plates over the back of the U, on
+both faces, hold the stack so no coin can be pushed out through a face. In the front half a slit frees a thin
+finger inside each wall; a rounded bump on each finger narrows the mouth, so the fingers spread to let a coin pass,
+then close behind it and press it into the U.
 Every label and motif is cut into the faces; nothing stands proud."""
 
 from __future__ import annotations
@@ -28,8 +29,8 @@ PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
     dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=2.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
-    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.68),
-    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=22.0),
+    dict(key="arm", label="Finger thickness (mm)", min=0.84, max=1.68, step=0.42, default=0.84),
+    dict(key="arm_len", label="Finger length, bump to root (mm)", min=6, max=16, step=0.5, default=10.5),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
@@ -44,9 +45,8 @@ LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): c
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
-LIP_OVER = 0.80                 # design choice: lip overlaps the coin rim; keeps the face of the coin visible
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
-TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45° lip underside
+COVER_TOP = 12 * LAYER          # design choice: 1.2 mm top plate, bridged over the back of the U
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
@@ -105,21 +105,23 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         ri = rc + t_arm
         ro = ri + slit
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
-        out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - LIP_OVER, e=e, ri=ri,
+        root = by - arm_len                                       # finger root; the plates cover behind it
+        if root < -rc + 2:
+            raise ValueError("the fingers are too long for the cradle; shorten them")
+        out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, e=e, ri=ri, root=root,
                       ro=ro, mouth=r - y_ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                       stack=stack[k], n=count[k], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit)
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
-    chamfer_h = RADIAL_CLEAR + LIP_OVER
-    thick = _on_layer(LIP_BOTTOM + slot + chamfer_h + TOP_SKIN)
+    thick = _on_layer(LIP_BOTTOM + slot + COVER_TOP)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):
             c = out[k]
             c.update(side=side, sign=sign, x=(i - 0.5) * pitch, y=sign * (width / 2 - c["e"]))
     return [out[k] for k in TOP_SIDE + BOTTOM_SIDE], dict(
-        length=length, width=width, thick=thick, slot=slot, chamfer_h=chamfer_h, pitch=pitch)
+        length=length, width=width, thick=thick, slot=slot, pitch=pitch)
 
 
 def _placed(c: dict, geom):
@@ -139,34 +141,26 @@ def _u_2d(half: float, reach: float):
 
 
 def _slit_2d(c: dict) -> Polygon:
-    """Slit behind each wall: straight from the edge, then round the back of the U, ending in a round cap."""
+    """Slit behind each finger: straight in from the edge, then round the U down to the finger root."""
     mid = (c["ri"] + c["ro"]) / 2
-    length = c["arm_len"] + c["e"] - c["by"]           # from the edge; the wall flexes from the bump to the root
     shapes = []
     for hand in (1, -1):
-        pts = [(hand * mid, c["e"] + 1)]
-        if length <= c["e"]:
-            pts.append((hand * mid, c["e"] - length))
-        else:
-            sweep = (length - c["e"]) / mid
-            pts += [(hand * mid * math.cos(a), -mid * math.sin(a)) for a in np.linspace(0, sweep, 30)]
+        pts = [(hand * mid, c["e"] + 1), (hand * mid, max(c["root"], 0.0))]
+        if c["root"] < 0:
+            end = math.asin(-c["root"] / mid)
+            pts += [(hand * mid * math.cos(a), -mid * math.sin(a)) for a in np.linspace(0, end, 12)[1:]]
         shapes.append(LineString(pts).buffer(c["slit"] / 2, cap_style="round", quad_segs=12))
     return _placed(c, unary_union(shapes))
 
 
 def _arm_strain(c: dict) -> float:
-    """Root strain (%) of one wall bent in the layer plane by the bump; the lips ride on the wall and stiffen it."""
-    hb = LIP_BOTTOM + c["raise_floor"]
-    rows = [  # (inner edge, outer edge, height) across the wall, measured from the cradle centre
-        (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
-        (c["rl"], c["ri"], hb),
-        ((c["rc"] + c["rl"]) / 2, c["ri"], c["chamfer_h"]),
-        (c["rl"], c["ri"], TOP_SKIN),
-    ]
-    area = sum((b - a) * h for a, b, h in rows)
-    na = sum((b - a) * h * (a + b) / 2 for a, b, h in rows) / area
-    fibre = max(na - c["rl"], c["ri"] - na)
-    return 3 * c["overlap"] * fibre / c["arm_len"] ** 2 * 100
+    """Root strain (%) of a finger bent in the layer plane by its bump: plain cantilever, rectangular section."""
+    return 3 * c["overlap"] * (c["t_arm"] / 2) / c["arm_len"] ** 2 * 100
+
+
+def _open_2d(c: dict):
+    """The front of the U, open through both faces; behind it the plates cover the stack."""
+    return _placed(c, _u_2d(c["rc"], c["e"] + 1).intersection(shp_box(-c["rc"] - 1, c["root"], c["rc"] + 1, c["e"] + 1)))
 
 
 # ---------- 2D helpers ----------
@@ -285,7 +279,7 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
 
 def _outline(cs: list[dict], size: dict):
     face = _rounded_rect(size["length"], size["width"], CORNER)
-    return face.difference(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
+    return face.difference(unary_union([_open_2d(c) for c in cs]))
 
 
 def _round_tips(plan, radius: float):
@@ -293,17 +287,12 @@ def _round_tips(plan, radius: float):
 
 
 def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
-    """Rounds every corner at the mouth: wall ends, bumps and slit openings, at lip height and at coin height."""
-    face = _rounded_rect(size["length"], size["width"], CORNER).difference(_slit_2d(c))
+    """Rounds every corner at the mouth: finger ends, bumps and slit openings."""
+    face = _rounded_rect(size["length"], size["width"], CORNER).difference(_slit_2d(c)).difference(_open_2d(c))
     near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - 3 * BUMP_R, c["ro"] + 3, c["e"] + 1))
-    radius = min(TIP_ROUND, 0.45 * c["t_arm"])         # a larger opening would erase the thin wall
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
+    radius = min(TIP_ROUND, 0.45 * c["t_arm"])         # a larger opening would erase the thin finger
     out = []
-    for half, z0, z1, extra in ((c["rl"], -1, floor, None), (c["rc"], floor, top, bumps),
-                                (c["rl"], top, size["thick"] + 1, None)):
-        plan = face.difference(_placed(c, _u_2d(half, c["e"] + 1)))
-        if extra is not None:
-            plan = plan.union(extra)
+    for plan, z0, z1 in ((face.union(bumps), -1, _bump_top(size)), (face, _bump_top(size), size["thick"] + 1)):
         relief = plan.difference(_round_tips(plan, radius)).intersection(near_edge)
         if not relief.is_empty:
             out.append(_to_cs(relief).extrude(z1 - z0).translate([0, 0, z0]))
@@ -330,16 +319,17 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
 
 
 def _cavity(c: dict, size: dict) -> mf.Manifold:
+    """The stack's space under the plates, from the cradle floor to the underside of the top plate."""
     floor = LIP_BOTTOM + c["raise_floor"]
     top = LIP_BOTTOM + size["slot"]
-    rc, rl, ch, reach = c["rc"], c["rl"], size["chamfer_h"], c["e"] + 1
-    coin = (mf.Manifold.cylinder(top - floor, rc, rc, SEG)
-            + mf.Manifold.cube([2 * rc, reach, top - floor]).translate([-rc, 0, 0])).translate([0, 0, floor])
-    cone = mf.Manifold.cylinder(ch, rc, rl, SEG) + mf.Manifold.hull_points(
-        [(x, y, 0) for x in (-rc, rc) for y in (0, reach)] + [(x, y, ch) for x in (-rl, rl) for y in (0, reach)])
-    lip = (mf.Manifold.cylinder(size["thick"] + 2, rl, rl, SEG)
-           + mf.Manifold.cube([2 * rl, reach, size["thick"] + 2]).translate([-rl, 0, 0])).translate([0, 0, -1])
-    return _placed_solid(c, coin + cone.translate([0, 0, top]) + lip)
+    rc, reach = c["rc"], c["e"] + 1
+    coin = mf.Manifold.cylinder(top - floor, rc, rc, SEG) + mf.Manifold.cube([2 * rc, reach, top - floor]).translate(
+        [-rc, 0, 0])
+    return _placed_solid(c, coin.translate([0, 0, floor]))
+
+
+def _bump_top(size: dict) -> float:
+    return LIP_BOTTOM + size["slot"]
 
 
 def _bumps_2d(c: dict):
@@ -347,16 +337,13 @@ def _bumps_2d(c: dict):
 
 
 def _bumps(c: dict, size: dict) -> mf.Manifold:
-    """The two bumps at the wall ends, over the coin height; the underside is a 45° cone where it overhangs the
-    lip opening below."""
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
-    over = max(0.0, c["rl"] - (c["bx"] - BUMP_R))      # how far the bump reaches past the lip edge below
-    cone_h = _on_layer(over) if c["raise_floor"] < over else 0.0
+    """The two bumps on the fingers, from the bed to the top of the stack, with 45° chamfered ends."""
+    top, ch = _bump_top(size), BED_CHAMFER
     out = []
     for hand in (1, -1):
-        b = mf.Manifold.cylinder(top - floor - cone_h, BUMP_R, BUMP_R, 32).translate([0, 0, floor + cone_h])
-        if cone_h:
-            b += mf.Manifold.cylinder(cone_h, BUMP_R - cone_h, BUMP_R, 32).translate([0, 0, floor])
+        b = (mf.Manifold.cylinder(ch, BUMP_R - ch, BUMP_R, 32)
+             + mf.Manifold.cylinder(top - 2 * ch, BUMP_R, BUMP_R, 32).translate([0, 0, ch])
+             + mf.Manifold.cylinder(ch, BUMP_R, BUMP_R - ch, 32).translate([0, 0, top - ch]))
         out.append(b.translate([hand * c["bx"], c["by"], 0]))
     return _placed_solid(c, out[0] + out[1])
 
@@ -446,7 +433,7 @@ def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
     """Everything but the solid: cradles, plate size and the recess outlines. stats() needs only this."""
     cs, size = layout(p)
     for c in cs:
-        c.update(stack_slot=size["slot"], chamfer_h=size["chamfer_h"], overlap=float(p["overlap"]))
+        c.update(stack_slot=size["slot"], overlap=float(p["overlap"]))
     _check_layout(cs, size)
     front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
     return cs, size, front, back, info
@@ -573,6 +560,8 @@ def stats(p):
                                              f"gap between bumps {2 * c['mouth']:.2f} mm, wall strain {strain:.2f}% ({flag})")
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     out["bump press"] = f"{float(p['preload']):.2f} mm on a seated coin, pushing it into the U"
+    c = max(cs, key=lambda k: k["r"])
+    out["face plates"] = f"cover the back {(c['rc'] + c['root']) / (2 * c['rc']) * 100:.0f}% of each coin, both faces"
     out["test cradle"] = f"{test_overlaps(p)[0]:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out
