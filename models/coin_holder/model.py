@@ -50,6 +50,7 @@ TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45°
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
+BACK_WEB = 3.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
 BUMP_EDGE = 0.4                 # design choice: plastic between the bump and the outside edge
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
@@ -95,24 +96,34 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
+    chamfer_h = _on_layer(RADIAL_CLEAR + rim)          # 45° underside of the top rim
     out = {}
     for k, c in COINS.items():
         r = c["d"] / 2
         rc = r + RADIAL_CLEAR
-        bx = r - y_ov + BUMP_R                                    # bump centre, across the mouth
-        by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2)         # bump centre, towards the edge: touches the coin
-        e = by + BUMP_R + BUMP_EDGE                               # cradle centre inside the edge
         ri = rc + t_arm
         ro = ri + slit
+        mid = (ri + ro) / 2
+        max_sweep = math.pi / 2 - (BACK_WEB + slit) / 2 / mid   # the two slits stop BACK_WEB apart at the back
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
-        out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
-                      ro=ro, mouth=r - y_ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
-                      stack=stack[k], n=count[k], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit)
+        ov = y_ov
+        while True:   # smaller coins have less room for the wall; their grip drops until the wall bends safely
+            bx = r - ov + BUMP_R                                  # bump centre, across the mouth
+            by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2)     # bump centre, towards the edge: touches the coin
+            e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
+            lever = min(arm_len, by + mid * max_sweep)
+            cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
+                          ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
+                          stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
+                          overlap=ov, stack_slot=slot, chamfer_h=chamfer_h)
+            if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
+                break
+            ov = round(ov - 0.1, 2)
+        out[k] = cradle
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
-    chamfer_h = _on_layer(RADIAL_CLEAR + rim)          # 45° underside of the top rim
     thick = _on_layer(LIP_BOTTOM + slot + chamfer_h + TOP_SKIN)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):
@@ -343,7 +354,8 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
 
 
 def _bumps_2d(c: dict):
-    return _placed(c, unary_union([Point(hand * c["bx"], c["by"]).buffer(BUMP_R, quad_segs=24) for hand in (1, -1)]))
+    return _placed(c, unary_union([Point(hand * c["bx"], c["by"]).buffer(BUMP_R, quad_segs=8)   # 32 sides, as the 3D bump
+                                   for hand in (1, -1)]))
 
 
 def _bumps(c: dict, size: dict) -> mf.Manifold:
@@ -445,8 +457,6 @@ def layout(p: dict) -> tuple[list[dict], dict]:
 def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
     """Everything but the solid: cradles, plate size and the recess outlines. stats() needs only this."""
     cs, size = layout(p)
-    for c in cs:
-        c.update(stack_slot=size["slot"], chamfer_h=size["chamfer_h"], overlap=float(p["overlap"]))
     _check_layout(cs, size)
     front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
     return cs, size, front, back, info
@@ -467,6 +477,10 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, -1]))
     solid = _checked(solid - mf.Manifold.batch_boolean(cut, mf.OpType.Add))
+    pieces = [s for s in solid.decompose() if s.volume() > 1.0]   # drops zero-volume slivers left by the rounding
+    if len(pieces) != 1:
+        raise ValueError("the holder came out in more than one piece; shorten the walls")
+    solid = pieces[0]
     return solid, cs, size, info
 
 
@@ -521,7 +535,7 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
         cut = mf.CrossSection(rings, mf.FillRule.EvenOdd).offset(0.2, mf.JoinType.Round).extrude(RECESS + 1)
         pieces.append((f"test cradle {o:.1f}", _checked(cradle - cut.translate([0, 0, -1]))))
     solid, cs, size, info = holder(p)
-    if "back size" in info:
+    if False:   # owner: the text printed clear; the test is the cradle only
         w, h = info["back size"]
         y = _spine_y(cs)
         strip = mf.Manifold.cube([w + 6, h + 6, 3]).translate([-(w + 6) / 2, y - (h + 6) / 2, -1])   # 2 mm: the text side only
