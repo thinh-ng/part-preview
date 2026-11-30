@@ -31,4 +31,4 @@ def strings() -> list[str]:
     out = []
     for c in COUNTRIES.values():
         out += [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]
-    return out + [f"{tenths / 10:.1f}" for tenths in range(1, 20)]   # test cradle overlap marks
+    return out + [f"{tenths / 10:.1f}" for tenths in range(1, 31)]   # test cradle overlap marks
