@@ -61,23 +61,42 @@ mesh from an older `model.py` and no restart is needed.
 Each model has its own address, `/<id>` (for example `/coin_holder`); the back button returns to the
 previous model. Old `/?model=<id>` links are rewritten to that form.
 
-## Deploy to the Pi
+## Run on the PC for the LAN
 
-The LAN copy runs on the Pi as the systemd unit `part-preview` in `~/part-preview`, at
-http://pi4.local:8765/. It keeps its own `state/`, separate from the PC's. To update it after
-changing a model, from the repo root in Git Bash:
+The main copy runs on the PC: the Windows scheduled task `part-preview` starts it at logon with the
+`print3d` venv's `pythonw.exe` (no window), bound to `0.0.0.0` with the PC's host name and LAN and
+Tailscale addresses allowed. It serves `state/` in this checkout, so a model change is live on the
+next request with no deploy. A build here takes about a sixth of the time it takes on a Raspberry Pi 4.
+
+```
+Start-ScheduledTask part-preview        # start now
+Stop-ScheduledTask part-preview         # stop
+```
+
+Other devices reach it only once Windows Firewall allows inbound TCP 8765 on the private profile,
+from an elevated PowerShell:
+
+```
+New-NetFirewallRule -DisplayName 'part-preview 8765' -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
+```
+
+## The Pi copy
+
+A second copy runs on the Pi as the systemd unit `part-preview` in `~/part-preview`, at
+http://pi4.local:8765/, with its own `state/`. Update it from the repo root in Git Bash:
 
 ```
 tar --exclude=__pycache__ -cf - models/<id> | ssh thinh@pi4 'tar -xf - -C ~/part-preview && sudo systemctl restart part-preview'
 ```
 
-Add `web/dist` after a page build and `server.py` after a server change. Add `state` only to replace
-the Pi's saved slider values with the PC's.
+Add `web/dist` after a page build and `server.py` after a server change. Turn it off once the PC is
+reachable on the LAN: `ssh thinh@pi4 'sudo systemctl disable --now part-preview'`.
 
 ## Print files
 
 `prints/<item>/` holds print files and is git-ignored. `scripts/export_<id>.py` writes a model's
-Bambu Studio project 3MF there from a server's saved slider values; the format is in
+Bambu Studio project 3MF there from the PC server's saved slider values (another server's URL
+as the first argument); the format is in
 [docs/bambu-3mf.md](docs/bambu-3mf.md).
 
 ## API

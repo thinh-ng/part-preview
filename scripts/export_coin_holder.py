@@ -25,7 +25,7 @@ import model  # noqa: E402
 
 ARGS = [a for a in sys.argv[1:] if a != "tests"]
 TESTS = "tests" in sys.argv[1:]
-SERVER = ARGS[0] if ARGS else "http://pi4:8765"
+SERVER = ARGS[0] if ARGS else "http://127.0.0.1:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
 OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio

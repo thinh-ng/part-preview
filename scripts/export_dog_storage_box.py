@@ -25,7 +25,7 @@ import model  # noqa: E402
 from print_checks import require_no_overhang_contacts  # noqa: E402
 
 OUT = HERE.parent / "prints" / "dog-storage-box" / "dog-storage-box.3mf"
-SERVER = sys.argv[1] if len(sys.argv) > 1 else "http://pi4.local:8765"
+SERVER = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2      # Bambu Studio's spacing between neighbouring plates, in x and in y
 GAP = 3.0                     # between parts on a plate
