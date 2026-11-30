@@ -405,12 +405,13 @@ def _fit(mark: Mark, region, x: float, y: float, max_h: float) -> float:
     return lo
 
 
-def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str) -> tuple[list, list, dict]:
+def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
+             bare: bool = False) -> tuple[list, list, dict]:
     """Rings cut into the front and back faces, and the size each motif ended up."""
     region = _keep_out(cs, size)
     labels = _labels(cs)
     spine_y = _spine_y(cs)
-    info, front_rings = {}, [r for rings, _ in labels for r in rings]
+    info, front_rings = {}, ([] if bare else [r for rings, _ in labels for r in rings])
     front_region = region.difference(unary_union([h.buffer(MOTIF_MARGIN) for _, h in labels]))
     chosen = _motif(land, front)
     if chosen is not None:
@@ -454,7 +455,8 @@ def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
     """Everything but the solid: cradles, plate size and the recess outlines. stats() needs only this."""
     cs, size = layout(p)
     _check_layout(cs, size)
-    front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
+    front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])],
+                                 bare=bool(p.get("bare", 0)))
     return cs, size, front, back, info
 
 
@@ -516,20 +518,14 @@ def test_overlaps(p: dict) -> list[float]:
 
 
 def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
-    """The largest-coin cradle, marked with its overlap on the bed side, and the back-face text as a thin strip,
-    in print orientation and laid out side by side."""
+    """The largest-coin cradle with no engraving, in print orientation."""
     pieces = []
     for o in test_overlaps(p):
-        q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS)
+        q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
         solid, cs, size, _ = holder(q)
         cradle = _test_cradle(solid, cs, size)
         c = max(cs, key=lambda k: k["r"])
-        mark = Mark(_text_rings(f"{o:.1f}", LABEL_H))
-        scale = LABEL_H / mark.size[1]
-        x, y = c["x"], c["y"] - c["rc"] - (c["ro"] + 4 - c["rc"]) / 2
-        rings = mark.placed(scale, x, y, mirror_y=True)
-        cut = mf.CrossSection(rings, mf.FillRule.EvenOdd).offset(0.2, mf.JoinType.Round).extrude(RECESS + 1)
-        pieces.append((f"test cradle {o:.1f}", _checked(cradle - cut.translate([0, 0, -1]))))
+        pieces.append((f"test cradle {o:.1f}", cradle))   # owner: no engraving on the test piece
     solid, cs, size, info = holder(p)
     if False:   # owner: the text printed clear; the test is the cradle only
         w, h = info["back size"]
