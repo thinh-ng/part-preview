@@ -23,6 +23,7 @@ COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
 GRIP = ["None", "Grip ribs"]
+SEPARATE = ["None", "Shelf between coins"]
 SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
@@ -31,6 +32,7 @@ PARAMS = [
     dict(key="arm_len", label="Arm length (mm)", min=8, max=20, step=0.5, default=16.0),
     dict(key="grip", label="Grip inside the cradle", min=0, max=len(GRIP) - 1, step=1, default=1, options=GRIP),
     dict(key="rib", label="Grip rib squeeze (mm)", min=0.05, max=0.5, step=0.05, default=0.2),
+    dict(key="separate", label="Coin separators", min=0, max=len(SEPARATE) - 1, step=1, default=0, options=SEPARATE),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
@@ -49,6 +51,9 @@ LIP_OVER = 0.80                 # design choice: lip overlaps the coin rim; keep
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
 TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45° lip underside
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
+SEP_OVER = 0.5                  # design choice: separator shelf reaches 0.5 mm over the coin's rim
+SEP_FLAT = 4 * LAYER            # design choice: 0.4 mm flat shelf above its 45° underside
+POCKET_CLEAR = 0.30             # design choice: height play per coin pocket over the coin thickness
 RIB_R = 0.8                     # design choice: grip rib radius; two ribs per cradle, one on each arm
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
@@ -87,8 +92,13 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     COINS, TOP_SIDE, BOTTOM_SIDE = land["coins"], land["top"], land["bottom"]
     y_ov, t_arm, arm_len = float(p["overlap"]), float(p["arm"]), float(p["arm_len"])
     slit = max(SLIT_MIN, y_ov + 0.4)
-    stack = {k: c["n"] * c["t"] for k, c in COINS.items()}
-    slot = _on_layer(max(stack.values()) + STACK_CLEAR)
+    separate = SEPARATE[int(p.get("separate", 0))] != "None"
+    sep_cham = _on_layer(RADIAL_CLEAR + SEP_OVER)
+    sep_h = sep_cham + SEP_FLAT if separate else 0.0
+    pocket = {k: _on_layer(c["t"] + POCKET_CLEAR) if separate else c["t"] for k, c in COINS.items()}
+    stack = {k: c["n"] * pocket[k] + (c["n"] - 1) * sep_h for k, c in COINS.items()}
+    margin = 0.0 if separate else STACK_CLEAR   # pockets carry their own play
+    slot = _on_layer(max(stack.values()) + margin)
     out = {}
     for k, c in COINS.items():
         r = c["d"] / 2
@@ -97,10 +107,11 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         e = math.sqrt(rc ** 2 - mouth ** 2)    # cavity centre inside the edge
         ri = rc + t_arm
         ro = ri + slit
-        raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
+        raise_floor = math.floor((slot - stack[k] - margin) / LAYER + 1e-9) * LAYER
         out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - LIP_OVER, e=e, ri=ri, ro=ro, mouth=mouth,
                       xs=math.sqrt(ro ** 2 - e ** 2), depth=e + rc, raise_floor=raise_floor,
-                      stack=stack[k], n=c["n"], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit)
+                      stack=stack[k], n=c["n"], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit,
+                      pocket=pocket[k], sep_h=sep_h, sep_cham=sep_cham, rs=r - SEP_OVER)
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
@@ -134,8 +145,11 @@ def _slit_2d(c: dict) -> Polygon:
 def _arm_strain(c: dict) -> float:
     """Root strain (%) of one arm, bent in the layer plane; the lips ride on the arm and stiffen it."""
     hb = LIP_BOTTOM + c["raise_floor"]
+    seps = c["n"] - 1 if c["sep_h"] else 0
     rows = [  # (inner radius, outer radius, height)
-        (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
+        (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"] - seps * c["sep_h"]),
+        ((c["rc"] + c["rs"]) / 2, c["ri"], seps * c["sep_cham"]),
+        (c["rs"], c["ri"], seps * SEP_FLAT),
         (c["rl"], c["ri"], hb),
         ((c["rc"] + c["rl"]) / 2, c["ri"], c["chamfer_h"]),
         (c["rl"], c["ri"], TOP_SKIN),
@@ -292,6 +306,21 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     return (cyl + cone + lip).translate([c["x"], c["y"], 0])
 
 
+def _separators(c: dict) -> mf.Manifold | None:
+    """Shelves between coin pockets, each with a 45° underside so it prints without support."""
+    if not c["sep_h"]:
+        return None
+    floor, outer = LIP_BOTTOM + c["raise_floor"], c["rc"] + 0.5
+    shelves = []
+    for i in range(1, c["n"]):
+        z = floor + i * c["pocket"] + (i - 1) * c["sep_h"]
+        ring = (mf.Manifold.cylinder(c["sep_h"], outer, outer, SEG)
+                - mf.Manifold.cylinder(c["sep_cham"], c["rc"], c["rs"], SEG)
+                - mf.Manifold.cylinder(c["sep_h"] + 1, c["rs"], c["rs"], SEG))
+        shelves.append(ring.translate([0, 0, z]))
+    return mf.Manifold.batch_boolean(shelves, mf.OpType.Add).translate([c["x"], c["y"], 0])
+
+
 def _ribs(c: dict, size: dict, squeeze: float) -> mf.Manifold:
     """Two vertical ribs on the arms, halfway along each, reaching `squeeze` mm into the coin's edge."""
     floor = LIP_BOTTOM + c["raise_floor"]
@@ -399,6 +428,10 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, -1]))
     solid = _checked(solid - mf.Manifold.batch_boolean(cut, mf.OpType.Add))
+    shelves = [m for m in (_separators(c) for c in cs) if m is not None]
+    if shelves:   # clipped to the plate outline so no shelf sticks out of a mouth
+        plate = _to_cs(_outline(cs, size)).extrude(size["thick"])
+        solid = _checked(solid + (mf.Manifold.batch_boolean(shelves, mf.OpType.Add) ^ plate))
     if GRIP[int(p["grip"])] == "Grip ribs":
         solid = _checked(solid + mf.Manifold.batch_boolean([_ribs(c, size, float(p["rib"])) for c in cs],
                                                            mf.OpType.Add))
@@ -420,7 +453,8 @@ def coins(cs: list[dict]) -> list[tuple[str, mf.Manifold]]:
     for c in cs:
         z = LIP_BOTTOM + c["raise_floor"]
         for i in range(c["n"]):
-            disc = mf.Manifold.cylinder(c["t"] - 0.05, c["r"], c["r"], SEG).translate([c["x"], c["y"], z + i * c["t"]])
+            step = c["pocket"] + c["sep_h"]
+            disc = mf.Manifold.cylinder(c["t"] - 0.05, c["r"], c["r"], SEG).translate([c["x"], c["y"], z + i * step])
             out.append((f"coin {c['key']}", disc, c["colour"]))
     return out
 
@@ -506,6 +540,10 @@ def stats(p):
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     if GRIP[int(p["grip"])] == "Grip ribs":
         out["grip ribs"] = f"2 per cradle, squeezing each coin {float(p['rib']):.2f} mm"
+    if SEPARATE[int(p.get("separate", 0))] != "None":
+        c = cs[0]
+        out["separators"] = (f"{c['sep_h']:.1f} mm shelf between coins, {SEP_OVER} mm over the rim, "
+                             f"{POCKET_CLEAR} mm play per pocket")
     out["test cradle"] = f"{test_overlaps(p)[0]:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out
