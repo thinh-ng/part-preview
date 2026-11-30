@@ -27,16 +27,16 @@ SEPARATE = ["None", "Shelf between coins"]
 SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-    dict(key="overlap", label="Snap overlap per side (mm)", min=0.2, max=1.6, step=0.05, default=1.0),
+    dict(key="overlap", label="Snap overlap per side (mm)", min=0.2, max=1.6, step=0.05, default=1.5),
     dict(key="arm", label="Arm thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.68),
-    dict(key="arm_len", label="Arm length (mm)", min=8, max=20, step=0.5, default=16.0),
-    dict(key="grip", label="Grip inside the cradle", min=0, max=len(GRIP) - 1, step=1, default=1, options=GRIP),
+    dict(key="arm_len", label="Arm length (mm)", min=8, max=20, step=0.5, default=20.0),
+    dict(key="grip", label="Grip inside the cradle", min=0, max=len(GRIP) - 1, step=1, default=0, options=GRIP),
     dict(key="rib", label="Grip rib squeeze (mm)", min=0.05, max=0.5, step=0.05, default=0.2),
     dict(key="separate", label="Coin separators", min=0, max=len(SEPARATE) - 1, step=1, default=0, options=SEPARATE),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
-    dict(key="show", label="Show", min=0, max=len(SHOW) - 1, step=1, default=0, options=SHOW),
+    dict(key="show", label="Show", min=0, max=len(SHOW) - 1, step=1, default=1, options=SHOW),
 ]
 
 # --- fixed values (mm); every value names its source ---
@@ -54,6 +54,7 @@ SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 m
 SEP_OVER = 0.5                  # design choice: separator shelf reaches 0.5 mm over the coin's rim
 SEP_FLAT = 4 * LAYER            # design choice: 0.4 mm flat shelf above its 45° underside
 POCKET_CLEAR = 0.30             # design choice: height play per coin pocket over the coin thickness
+TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 RIB_R = 0.8                     # design choice: grip rib radius; two ribs per cradle, one on each arm
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
@@ -103,8 +104,8 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     for k, c in COINS.items():
         r = c["d"] / 2
         rc = r + RADIAL_CLEAR
-        mouth = r - y_ov                       # half-width of the mouth at the edge
-        e = math.sqrt(rc ** 2 - mouth ** 2)    # cavity centre inside the edge
+        mouth = r - y_ov                       # half-width the coin must squeeze through
+        e = _centre_depth(r, rc, y_ov)         # cavity centre inside the edge
         ri = rc + t_arm
         ro = ri + slit
         raise_floor = math.floor((slot - stack[k] - margin) / LAYER + 1e-9) * LAYER
@@ -124,6 +125,25 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             c.update(side=side, sign=sign, x=(i - 0.5) * pitch, y=sign * (width / 2 - c["e"]))
     return [out[k] for k in TOP_SIDE + BOTTOM_SIDE], dict(
         length=length, width=width, thick=thick, slot=slot, chamfer_h=chamfer_h, pitch=pitch)
+
+
+def _push_out(r: float, rc: float, e: float) -> float:
+    """How far each arm must spread for the coin to leave, with the arm tips rounded."""
+    plan = _round_tips(shp_box(-3 * rc, -3 * rc, 3 * rc, 0).difference(Point(0, -e).buffer(rc, quad_segs=96)))
+    return max(r - plan.distance(Point(0, y)) for y in np.linspace(-e, r, 160))
+
+
+def _centre_depth(r: float, rc: float, overlap: float) -> float:
+    """Cavity centre depth at which the rounded tips hold the coin by `overlap` per side."""
+    lo, hi = overlap, rc - 0.3        # geometric overlap: the rounding only ever loses grip
+    for _ in range(25):
+        mid = (lo + hi) / 2
+        e = math.sqrt(rc ** 2 - (r - mid) ** 2)
+        if _push_out(r, rc, e) < overlap:
+            lo = mid
+        else:
+            hi = mid
+    return math.sqrt(rc ** 2 - (r - hi) ** 2)
 
 
 def _slit_2d(c: dict) -> Polygon:
@@ -277,7 +297,20 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
 def _outline(cs: list[dict], size: dict):
     face = _rounded_rect(size["length"], size["width"], CORNER)
     lips = [Point(c["x"], c["y"]).buffer(c["rl"], quad_segs=48) for c in cs]
-    return face.difference(unary_union(lips))
+    return _round_tips(face.difference(unary_union(lips)))
+
+
+def _round_tips(plan):
+    return plan.buffer(-TIP_ROUND, quad_segs=12).buffer(TIP_ROUND, quad_segs=12)
+
+
+def _tip_relief(c: dict, size: dict) -> mf.Manifold:
+    """Rounds the arm tips at the coin's own height, where the cavity is wider than the lips."""
+    face = _rounded_rect(size["length"], size["width"], CORNER)
+    plan = face.difference(Point(c["x"], c["y"]).buffer(c["rc"], quad_segs=48))
+    relief = plan.difference(_round_tips(plan)).intersection(Point(c["x"], c["y"]).buffer(c["ro"] + 2))
+    floor = LIP_BOTTOM + c["raise_floor"]
+    return _to_cs(relief).extrude(LIP_BOTTOM + size["slot"] - floor).translate([0, 0, floor])
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
@@ -417,7 +450,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
         c.update(stack_slot=size["slot"], chamfer_h=size["chamfer_h"], overlap=float(p["overlap"]))
     _check_layout(cs, size)
     solid = _body(cs, size)
-    cut = [_cavity(c, size) for c in cs]
+    cut = [_cavity(c, size) for c in cs] + [_tip_relief(c, size) for c in cs]
     slits = unary_union([_slit_2d(c) for c in cs])
     cut.append(_to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
     front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
