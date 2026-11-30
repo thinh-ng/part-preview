@@ -27,9 +27,10 @@ SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
     dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=2.0),
+    dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=2.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
-    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.68),
-    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=22.0),
+    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.26),
+    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=26.0),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
@@ -44,14 +45,12 @@ LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): c
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
-LIP_OVER = 0.80                 # design choice: lip overlaps the coin rim; keeps the face of the coin visible
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
 TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat ring above the 45° lip underside
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
 BUMP_EDGE = 0.4                 # design choice: plastic between the bump and the outside edge
-WALL_PAST = 0.5                 # owner: walls as tall as the Japanese holder; the coin sits fully inside
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
@@ -92,6 +91,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     if pre >= y_ov:
         raise ValueError("the bump press must be smaller than the snap overlap")
     slit = max(SLIT_MIN, y_ov + 0.4)
+    rim = float(p["rim"])                     # owner: wide rim over the coin faces, like the Japanese holder
     count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
@@ -101,18 +101,18 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         rc = r + RADIAL_CLEAR
         bx = r - y_ov + BUMP_R                                    # bump centre, across the mouth
         by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2)         # bump centre, towards the edge: touches the coin
-        e = max(by + BUMP_R + BUMP_EDGE, r + WALL_PAST)           # cradle centre inside the edge
+        e = by + BUMP_R + BUMP_EDGE                               # cradle centre inside the edge
         ri = rc + t_arm
         ro = ri + slit
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
-        out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - LIP_OVER, e=e, ri=ri,
+        out[k] = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                       ro=ro, mouth=r - y_ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                       stack=stack[k], n=count[k], t=c["t"], arm_len=arm_len, t_arm=t_arm, slit=slit)
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
-    chamfer_h = RADIAL_CLEAR + LIP_OVER
+    chamfer_h = _on_layer(RADIAL_CLEAR + rim)          # 45° underside of the top rim
     thick = _on_layer(LIP_BOTTOM + slot + chamfer_h + TOP_SKIN)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):
