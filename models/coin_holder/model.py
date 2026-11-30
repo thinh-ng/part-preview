@@ -108,7 +108,8 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         ov = y_ov
         while True:   # smaller coins have less room for the wall; their grip drops until the wall bends safely
             bx = r - ov + BUMP_R                                  # bump centre, across the mouth
-            by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2)     # bump centre, towards the edge: touches the coin
+            # bump centre towards the edge: presses `pre` into a coin sitting back in the U by its clearance
+            by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2) - RADIAL_CLEAR
             e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
             lever = min(arm_len, by + mid * max_sweep)
             cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
@@ -359,7 +360,7 @@ def _bumps(c: dict, size: dict) -> mf.Manifold:
     lip opening below."""
     floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
     over = max(0.0, c["rl"] - (c["bx"] - BUMP_R))      # how far the bump reaches past the lip edge below
-    cone_h = _on_layer(over) if c["raise_floor"] < over else 0.0
+    cone_h = min(_on_layer(over), BUMP_R - LAYER)       # a taller cone would need a negative bottom radius
     out = []
     for hand in (1, -1):
         b = mf.Manifold.cylinder(top - floor - cone_h, BUMP_R, BUMP_R, 32).translate([0, 0, floor + cone_h])
@@ -442,12 +443,16 @@ def _labels_fit(cs: list[dict], size: dict) -> bool:
 def layout(p: dict) -> tuple[list[dict], dict]:
     """Narrowest plate whose labels clear every cavity and slit, with room for the back motif at BACK_MIN_H."""
     chosen = _motif(country(p), BACK[int(p["back"])])
+    labels_fit = False
     for step in range(40):
         cs, size = cradles(p, extra=0.5 * step)
-        if not _labels_fit(cs, size):
+        labels_fit = _labels_fit(cs, size)
+        if not labels_fit:
             continue
         if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), 20) * chosen[1].size[1] >= BACK_MIN_H:
             return cs, size
+    if labels_fit:
+        raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; pick another")
     raise ValueError("the slits leave no room for the labels; shorten the flexing walls")
 
 
@@ -525,13 +530,7 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
         solid, cs, size, _ = holder(q)
         cradle = _test_cradle(solid, cs, size)
         c = max(cs, key=lambda k: k["r"])
-        pieces.append((f"test cradle {o:.1f}", cradle))   # owner: no engraving on the test piece
-    solid, cs, size, info = holder(p)
-    if False:   # owner: the text printed clear; the test is the cradle only
-        w, h = info["back size"]
-        y = _spine_y(cs)
-        strip = mf.Manifold.cube([w + 6, h + 6, 3]).translate([-(w + 6) / 2, y - (h + 6) / 2, -1])   # 2 mm: the text side only
-        pieces.append(("text test", _checked(solid ^ strip)))
+        pieces.append((f"test cradle {c['overlap']:.1f}", cradle))   # owner: no engraving on the test piece
     laid, x = [], 0.0
     for name, piece in pieces:
         lo, hi = piece.bounding_box()[:3], piece.bounding_box()[3:]
@@ -576,9 +575,11 @@ def stats(p):
         strain = _arm_strain(c)
         flag = "ok" if strain <= STRAIN_TARGET else f"over {STRAIN_TARGET}% target"
         out[f"{c['key']} {country(p)['unit']} x{c['n']}"] = (f"stack {c['stack']:.1f} mm, floor +{c['raise_floor']:.2f}, "
-                                             f"gap between bumps {2 * c['mouth']:.2f} mm, wall strain {strain:.2f}% ({flag})")
+                                             f"overlap {c['overlap']:.1f} mm, gap between bumps {2 * c['mouth']:.2f} mm, "
+                                             f"wall strain {strain:.2f}% ({flag})")
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     out["bump press"] = f"{float(p['preload']):.2f} mm on a seated coin, pushing it into the U"
-    out["test cradle"] = f"{test_overlaps(p)[0]:.2f} mm overlap"
+    test = max(cradles(dict(p, test_n=TEST_COINS))[0], key=lambda k: k["r"])
+    out["test cradle"] = f"{test['overlap']:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out

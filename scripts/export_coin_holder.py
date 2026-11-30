@@ -31,7 +31,7 @@ PLATE_STRIDE = BED * 1.2
 OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio
 FALLBACK_PROCESS = "0.12mm High Quality @BBL X2D"   # nearest Bambu preset to 0.1 mm; layer_height overridden below
 FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unknown brand
-# Owner preference "strength where it matters": 4 walls make the 1.68 mm snap arms solid wall lines;
+# Owner preference "strength where it matters": 4 walls make the flexing walls solid wall lines;
 # arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
 PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1",
                    # owner: flat top rim printed on support; the bed-side text recesses are bridges, kept bare
