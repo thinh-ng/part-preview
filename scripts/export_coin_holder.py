@@ -33,7 +33,9 @@ FALLBACK_PROCESS = "0.12mm High Quality @BBL X2D"   # nearest Bambu preset to 0.
 FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unknown brand
 # Owner preference "strength where it matters": 4 walls make the 1.68 mm snap arms solid wall lines;
 # arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
-PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1"}
+PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1",
+                   # owner: flat top rim printed on support; the bed-side text recesses are bridges, kept bare
+                   "enable_support": "1", "bridge_no_support": "1"}
 OWNER_COLOUR = ["#A6A9AA"]
 
 
