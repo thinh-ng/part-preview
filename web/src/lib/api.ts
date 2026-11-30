@@ -72,7 +72,8 @@ export function listModels(): Promise<Result<ModelSummary[]>> {
 }
 
 export function getModelSchema(modelId: string, signal?: AbortSignal): Promise<Result<ModelSchema>> {
-  return requestJson(`/api/schema?model=${encodeURIComponent(modelId)}`, ModelSchema, {}, REQUEST_TIMEOUT_MS, signal)
+  // The schema request builds the model first when its files changed.
+  return requestJson(`/api/schema?model=${encodeURIComponent(modelId)}`, ModelSchema, {}, BUILD_TIMEOUT_MS, signal)
 }
 
 export function buildModel(modelId: string, values: ParamValues, signal: AbortSignal): Promise<Result<BuildResponse>> {

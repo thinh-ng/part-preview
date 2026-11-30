@@ -6,6 +6,7 @@ Every label and motif is cut into the faces; nothing stands proud."""
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import pathlib
@@ -133,6 +134,7 @@ def _push_out(r: float, rc: float, e: float) -> float:
     return max(r - plan.distance(Point(0, y)) for y in np.linspace(-e, r, 160))
 
 
+@functools.lru_cache(maxsize=256)   # layout() retries cradles() up to 25 times; this search is the slow part
 def _centre_depth(r: float, rc: float, overlap: float) -> float:
     """Cavity centre depth at which the rounded tips hold the coin by `overlap` per side."""
     lo, hi = overlap, rc - 0.3        # geometric overlap: the rounding only ever loses grip
@@ -444,7 +446,20 @@ def layout(p: dict) -> tuple[list[dict], dict]:
     raise ValueError("the arm slits leave no room for the labels; shorten the arms")
 
 
+_HOLDERS: dict[tuple, tuple] = {}
+
+
 def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
+    """Cached: build() and stats() ask for the same holder, and one build takes ~8 s on the Pi."""
+    key = tuple(sorted((k, float(v)) for k, v in p.items()))
+    if key not in _HOLDERS:
+        if len(_HOLDERS) >= 8:
+            _HOLDERS.pop(next(iter(_HOLDERS)))
+        _HOLDERS[key] = _build_holder(p)
+    return _HOLDERS[key]
+
+
+def _build_holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     cs, size = layout(p)
     for c in cs:
         c.update(stack_slot=size["slot"], chamfer_h=size["chamfer_h"], overlap=float(p["overlap"]))
