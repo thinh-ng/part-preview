@@ -23,7 +23,7 @@ COUNTRIES = {
 
 
 def label(country: dict, key: str) -> str:
-    return f"{key}{country['sign']} ×{country['coins'][key]['n']}"
+    return f"{key}{country['sign']}"
 
 
 def strings() -> list[str]:

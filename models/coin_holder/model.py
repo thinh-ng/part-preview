@@ -29,7 +29,7 @@ PARAMS = [
     dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=2.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
     dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.68),
-    dict(key="arm_len", label="Flexing wall length (mm)", min=10, max=30, step=0.5, default=26.0),
+    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=22.0),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
@@ -51,18 +51,20 @@ SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 m
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
 BUMP_EDGE = 0.4                 # design choice: plastic between the bump and the outside edge
+WALL_PAST = 0.5                 # owner: walls as tall as the Japanese holder; the coin sits fully inside
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
 TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable in a pocket
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
+BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
 LABEL_H = 4.0                   # /fdm-design text: 4 mm or taller
 MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavities, slits and edges
 STRAIN_TARGET = 2.5             # design target (%) for the hand formula; FEA put the real strain at ~0.7x it,
                                 # PETG Basic breaks at 9.5 % (strength-check materials.json petg_basic)
 _GLYPHS = json.loads(pathlib.Path(__file__).with_name("coin_glyphs.json").read_text(encoding="utf-8"))
-SEG = 96
+SEG = 64                        # 0.02 mm chord error on the largest coin, well under a 0.42 mm line
 GRANITE = (0.58, 0.58, 0.60)
 
 
@@ -99,7 +101,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         rc = r + RADIAL_CLEAR
         bx = r - y_ov + BUMP_R                                    # bump centre, across the mouth
         by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2)         # bump centre, towards the edge: touches the coin
-        e = by + BUMP_R + BUMP_EDGE                               # cradle centre inside the edge
+        e = max(by + BUMP_R + BUMP_EDGE, r + WALL_PAST)           # cradle centre inside the edge
         ri = rc + t_arm
         ro = ri + slit
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
@@ -133,19 +135,20 @@ def _placed_solid(c: dict, solid: mf.Manifold) -> mf.Manifold:
 
 def _u_2d(half: float, reach: float):
     """U opening: a circle of radius `half` and a straight channel of the same width out past the edge."""
-    return Point(0, 0).buffer(half, quad_segs=48).union(shp_box(-half, 0, half, reach))
+    return Point(0, 0).buffer(half, quad_segs=16).union(shp_box(-half, 0, half, reach))
 
 
 def _slit_2d(c: dict) -> Polygon:
     """Slit behind each wall: straight from the edge, then round the back of the U, ending in a round cap."""
     mid = (c["ri"] + c["ro"]) / 2
+    length = c["arm_len"] + c["e"] - c["by"]           # from the edge; the wall flexes from the bump to the root
     shapes = []
     for hand in (1, -1):
         pts = [(hand * mid, c["e"] + 1)]
-        if c["arm_len"] <= c["e"]:
-            pts.append((hand * mid, c["e"] - c["arm_len"]))
+        if length <= c["e"]:
+            pts.append((hand * mid, c["e"] - length))
         else:
-            sweep = (c["arm_len"] - c["e"]) / mid
+            sweep = (length - c["e"]) / mid
             pts += [(hand * mid * math.cos(a), -mid * math.sin(a)) for a in np.linspace(0, sweep, 30)]
         shapes.append(LineString(pts).buffer(c["slit"] / 2, cap_style="round", quad_segs=12))
     return _placed(c, unary_union(shapes))
@@ -163,8 +166,7 @@ def _arm_strain(c: dict) -> float:
     area = sum((b - a) * h for a, b, h in rows)
     na = sum((b - a) * h * (a + b) / 2 for a, b, h in rows) / area
     fibre = max(na - c["rl"], c["ri"] - na)
-    lever = c["arm_len"] - (c["e"] - c["by"])          # root to bump
-    return 3 * c["overlap"] * fibre / lever ** 2 * 100
+    return 3 * c["overlap"] * fibre / c["arm_len"] ** 2 * 100
 
 
 # ---------- 2D helpers ----------
@@ -309,19 +311,21 @@ def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
-    outline, t = _outline(cs, size), size["thick"]
+    outline, t = _to_cs(_outline(cs, size)), size["thick"]
+
+    def inset(d: float) -> mf.CrossSection:
+        return outline.offset(-d, mf.JoinType.Round, circular_segments=32) if d > 1e-6 else outline
+
     slabs, steps = [], 6
     for i in range(steps):                                 # 45° bed chamfer
         z0, z1 = BED_CHAMFER * i / steps, BED_CHAMFER * (i + 1) / steps
-        inset = BED_CHAMFER - z1
-        slabs.append(_to_cs(outline.buffer(-inset, quad_segs=8)).extrude(z1 - z0).translate([0, 0, z0]))
-    slabs.append(_to_cs(outline).extrude(t - BED_CHAMFER - TOP_ROUND).translate([0, 0, BED_CHAMFER]))
+        slabs.append(inset(BED_CHAMFER - z1).extrude(z1 - z0).translate([0, 0, z0]))
+    slabs.append(outline.extrude(t - BED_CHAMFER - TOP_ROUND).translate([0, 0, BED_CHAMFER]))
     for i in range(steps):                                 # rounded top edge
         a0, a1 = math.pi / 2 * i / steps, math.pi / 2 * (i + 1) / steps
         z0 = t - TOP_ROUND + TOP_ROUND * math.sin(a0)
         z1 = t - TOP_ROUND + TOP_ROUND * math.sin(a1)
-        inset = TOP_ROUND * (1 - math.cos(a1))
-        slabs.append(_to_cs(outline.buffer(-inset, quad_segs=8)).extrude(z1 - z0).translate([0, 0, z0]))
+        slabs.append(inset(TOP_ROUND * (1 - math.cos(a1))).extrude(z1 - z0).translate([0, 0, z0]))
     return _checked(mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
 
@@ -427,26 +431,35 @@ def _labels_fit(cs: list[dict], size: dict) -> bool:
 
 
 def layout(p: dict) -> tuple[list[dict], dict]:
-    """Narrowest plate whose labels clear every cavity and arm slit."""
-    for step in range(25):
+    """Narrowest plate whose labels clear every cavity and slit, with room for the back motif at BACK_MIN_H."""
+    chosen = _motif(country(p), BACK[int(p["back"])])
+    for step in range(40):
         cs, size = cradles(p, extra=0.5 * step)
-        if _labels_fit(cs, size):
+        if not _labels_fit(cs, size):
+            continue
+        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), 20) * chosen[1].size[1] >= BACK_MIN_H:
             return cs, size
-    raise ValueError("the arm slits leave no room for the labels; shorten the arms")
+    raise ValueError("the slits leave no room for the labels; shorten the flexing walls")
 
 
-def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
+def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
+    """Everything but the solid: cradles, plate size and the recess outlines. stats() needs only this."""
     cs, size = layout(p)
     for c in cs:
         c.update(stack_slot=size["slot"], chamfer_h=size["chamfer_h"], overlap=float(p["overlap"]))
     _check_layout(cs, size)
+    front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
+    return cs, size, front, back, info
+
+
+def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
+    cs, size, front, back, info = _plan(p)
     solid = _body(cs, size)
     solid = _checked(solid - mf.Manifold.batch_boolean([_cavity(c, size) for c in cs], mf.OpType.Add))
     solid = _checked(solid + mf.Manifold.batch_boolean([_bumps(c, size) for c in cs], mf.OpType.Add))
     cut = [_tip_relief(c, size, _bumps_2d(c)) for c in cs]
     slits = unary_union([_slit_2d(c) for c in cs])
     cut.append(_to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
-    front, back, info = recesses(cs, size, country(p), FRONT[int(p["front"])], BACK[int(p["back"])])
     t, weight = size["thick"], float(p["weight"])
     if front:   # printed on top, where thin strokes come out clean; boldness is for the bed side only
         cut.append(mf.CrossSection(front, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, t - RECESS]))
@@ -550,7 +563,7 @@ def build(**p):
 
 
 def stats(p):
-    solid, cs, size, info = holder(p)
+    cs, size, _, _, info = _plan(p)
     out = {"outside": f"{size['length']:.1f} x {size['width']:.1f} x {size['thick']:.2f} mm",
            "bed": "fits (256 x 256)" if size["length"] < 236 else "too long"}
     for c in cs:
