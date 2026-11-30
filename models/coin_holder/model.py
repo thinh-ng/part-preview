@@ -27,10 +27,10 @@ SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
     dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=2.0),
-    dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=2.0),
+    dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=3.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
-    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=1.26),
-    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=26.0),
+    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=0.84),
+    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=30.0),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
     dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
     dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
