@@ -26,7 +26,7 @@ BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency si
 SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-    dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=1.5),
+    dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=1.0),
     dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=3.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
     dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=0.84),
@@ -296,11 +296,6 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
 
 # ---------- solids ----------
 
-def _outline(cs: list[dict], size: dict):
-    face = _rounded_rect(size["length"], size["width"], CORNER)
-    return face.difference(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
-
-
 def _round_tips(plan, radius: float):
     return plan.buffer(-radius, quad_segs=12).buffer(radius, quad_segs=12)
 
@@ -324,21 +319,32 @@ def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
-    outline, t = _to_cs(_outline(cs, size)), size["thick"]
+    """Plate with a 45° bed chamfer, the outer top edge rounded TOP_ROUND and the rim edges round the U
+    openings rounded TOP_SKIN, which is all the rim's thickness at its inner edge."""
+    t = size["thick"]
+    face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
+    holes = _to_cs(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
 
-    def inset(d: float) -> mf.CrossSection:
-        return outline.offset(-d, mf.JoinType.Round, circular_segments=32) if d > 1e-6 else outline
+    def plan(d_face: float, d_hole: float) -> mf.CrossSection:
+        f = face.offset(-d_face, mf.JoinType.Round, circular_segments=32) if d_face > 1e-6 else face
+        h = holes.offset(d_hole, mf.JoinType.Round, circular_segments=32) if d_hole > 1e-6 else holes
+        return f - h
 
-    slabs, steps = [], 6
+    def rounding(z: float, radius: float) -> float:
+        dz = z - (t - radius)
+        return radius - math.sqrt(max(radius ** 2 - dz ** 2, 0.0)) if dz > 0 else 0.0
+
+    steps = 6
+    slabs = []
     for i in range(steps):                                 # 45° bed chamfer
         z0, z1 = BED_CHAMFER * i / steps, BED_CHAMFER * (i + 1) / steps
-        slabs.append(inset(BED_CHAMFER - z1).extrude(z1 - z0).translate([0, 0, z0]))
-    slabs.append(outline.extrude(t - BED_CHAMFER - TOP_ROUND).translate([0, 0, BED_CHAMFER]))
-    for i in range(steps):                                 # rounded top edge
-        a0, a1 = math.pi / 2 * i / steps, math.pi / 2 * (i + 1) / steps
-        z0 = t - TOP_ROUND + TOP_ROUND * math.sin(a0)
-        z1 = t - TOP_ROUND + TOP_ROUND * math.sin(a1)
-        slabs.append(inset(TOP_ROUND * (1 - math.cos(a1))).extrude(z1 - z0).translate([0, 0, z0]))
+        slabs.append(plan(BED_CHAMFER - z1, BED_CHAMFER - z1).extrude(z1 - z0).translate([0, 0, z0]))
+    start = t - max(TOP_ROUND, TOP_SKIN)
+    slabs.append(plan(0, 0).extrude(start - BED_CHAMFER).translate([0, 0, BED_CHAMFER]))
+    cuts = sorted({start, t} | {t - r + r * math.sin(math.pi / 2 * k / steps)
+                                for r in (TOP_ROUND, TOP_SKIN) for k in range(1, steps)})
+    for z0, z1 in zip(cuts, cuts[1:]):                    # rounded top edges
+        slabs.append(plan(rounding(z1, TOP_ROUND), rounding(z1, TOP_SKIN)).extrude(z1 - z0).translate([0, 0, z0]))
     return _checked(mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
 
