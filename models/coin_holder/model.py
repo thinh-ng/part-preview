@@ -47,6 +47,7 @@ RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
 RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
+RIM_FILLET = 1.0                # owner: the top of the rim's sloped underside looked sharp; blend it in
 TOP_SKIN = 14 * LAYER           # owner: rounder rim edge; rounded 1.4 mm down to where the slope starts
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -345,9 +346,20 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
         dz = z - (t - TOP_ROUND)
         return TOP_ROUND - math.sqrt(max(TOP_ROUND ** 2 - dz * dz, 0.0)) if dz > 0 else 0.0
 
-    def d_hole(z: float) -> float:   # top rim: one round over its whole edge, ending where the slope starts
-        dz = z - (t - TOP_SKIN)
-        top = TOP_SKIN - math.sqrt(max(TOP_SKIN ** 2 - dz * dz, 0.0)) if dz > 0 else 0.0
+    # Top rim edge: a fillet tangent to the sloped underside and to the vertical edge, then a round to the top face.
+    tilt = math.radians(90 - RIM_OVERHANG)                     # slope angle from horizontal
+    z_slope = t - TOP_SKIN                                     # where the underside meets the rim edge
+    z_tan = z_slope + RIM_FILLET * (1 / math.cos(tilt) - math.tan(tilt))   # fillet meets the vertical edge
+    z_low = z_tan - RIM_FILLET * math.cos(tilt)                # fillet meets the slope
+    r_top = t - z_tan
+
+    def d_hole(z: float) -> float:
+        if z_low < z <= z_tan:
+            top = RIM_FILLET - math.sqrt(max(RIM_FILLET ** 2 - (z_tan - z) ** 2, 0.0))
+        elif z > z_tan:
+            top = r_top - math.sqrt(max(r_top ** 2 - (z - z_tan) ** 2, 0.0))
+        else:
+            top = 0.0
         return half_round(z, 0.0, LIP_BOTTOM) + top
 
     steps = 8
@@ -355,7 +367,8 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     cuts |= {BED_CHAMFER * k / 6 for k in range(6)}
     cuts |= {t - TOP_ROUND + TOP_ROUND * math.sin(math.pi / 2 * k / steps) for k in range(steps)}
     cuts |= {LIP_BOTTOM / 2 - LIP_BOTTOM / 2 * math.cos(math.pi * k / steps) for k in range(steps + 1)}
-    cuts |= {t - TOP_SKIN + TOP_SKIN * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
+    cuts |= {z_tan + r_top * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
+    cuts |= {z_low + (z_tan - z_low) * k / steps for k in range(steps + 1)}
     cuts = sorted({round(z, 6) for z in cuts if 0 <= z <= t})   # near-equal cuts would leave hairline gaps
     slabs = [plan(d_face((a + b) / 2), d_hole((a + b) / 2)).extrude(b - a).translate([0, 0, a])
              for a, b in zip(cuts, cuts[1:]) if b - a > 1e-4]
