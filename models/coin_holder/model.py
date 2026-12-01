@@ -54,7 +54,8 @@ RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked
 BUMP_R = 1.0                    # owner: smaller bump than the 2 mm of the Japanese holder
 TIP_ROUND = BUMP_R / 2          # owner: the arm tips at the mouth were sharp; a round of BUMP_R would erase the bump
 BACK_WEB = 5.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
-BUMP_EDGE = 0.4                 # design choice: plastic between the bump and the outside edge
+BUMP_EDGE = 0.0                 # owner: the bump sat back from the rim end at the mouth; run it out to the edge
+BUMP_FUSE = 1.0                 # owner: blend the bump into the wall behind it with this round, no inside corner
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
@@ -305,15 +306,55 @@ def _round_tips(plan, radius: float):
     return plan.buffer(-radius, quad_segs=12).buffer(radius, quad_segs=12)
 
 
-def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
-    """Rounds the wall ends, bumps and slit openings at the mouth over the coin height; _body rounds the rims."""
-    face = _rounded_rect(size["length"], size["width"], CORNER).difference(_slit_2d(c))
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
-    plan = face.difference(_placed(c, _u_2d(c["rc"], c["e"] + 1))).union(bumps)
-    # only the last 2 mm at the edge, where the bump makes the wall thick; deeper in, the opening would erase it
-    near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - 2.0, c["ro"] + 3, c["e"] + 1))
-    relief = plan.difference(_round_tips(plan, TIP_ROUND)).intersection(near_edge)
-    return _to_cs(relief).extrude(top - floor).translate([0, 0, floor])
+def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
+    """Corner rounds at the mouth at height z: (towards the coin, towards the slit). RIM_CORNER on the rims and
+    TIP_ROUND at coin height, where the bump must survive it, ramping along the top rim's sloped underside. Beside
+    the slit the round stays under half the plastic between U and slit, or it would cut through the wall."""
+    floor, top, sh = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"], size["slope_h"]
+    if floor <= z <= top:
+        inner = c["rc"]
+        r = TIP_ROUND
+    elif top < z < top + sh:
+        inner = c["rc"] - (c["rc"] - c["rl"]) * (z - top) / sh
+        r = TIP_ROUND + (RIM_CORNER - TIP_ROUND) * (z - top) / sh
+    else:
+        inner = c["rl"]
+        r = RIM_CORNER
+    return r, min(r, (c["ri"] - inner) / 2 - 0.02)
+
+
+def _round_mouths(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold:
+    """Rebuilds the last few mm at each mouth one layer at a time with every corner rounded in plan: rim ends, wall
+    tips, bump fronts and the sloped underside, which the cavity cut otherwise leaves square at the edge."""
+    t = size["thick"]
+    slits = _to_cs(unary_union([_slit_2d(c) for c in cs]))
+    windows, bigs = [], []
+    for c in cs:
+        windows.append(_to_cs(_placed(c, shp_box(-c["ro"] - 2, c["e"] - 4, c["ro"] + 2, c["e"] + 0.01))))
+        bigs.append(_to_cs(_placed(c, shp_box(-c["ro"] - 5, c["e"] - 8, c["ro"] + 5, c["e"] + 5))))
+    near = solid ^ mf.Manifold.batch_boolean([b.extrude(t + 2).translate([0, 0, -1]) for b in bigs], mf.OpType.Add)
+    # one slab per layer where the profile changes (bed chamfer and bottom nose, the slope and top rim rounding);
+    # one slab each over the flat bottom rim and the coin band, whose sections do not change with height
+    top = LIP_BOTTOM + size["slot"]
+    zs = {k * LAYER for k in range(round(LIP_BOTTOM / LAYER) + 1)}
+    zs |= {top + k * LAYER for k in range(round((t - top) / LAYER) + 1)}
+    zs |= {LIP_BOTTOM + c["raise_floor"] for c in cs}
+    zs = sorted({round(z, 6) for z in zs if 0 <= z <= t + 1e-6})
+    slabs = []
+    for a, b in zip(zs, zs[1:]):
+        section = near.slice((a + b) / 2)
+        for c, w, big in zip(cs, windows, bigs):
+            r, r_slit = _mouth_round(c, size, (a + b) / 2)
+            # not-plastic in the window, slits left out so closing it cannot eat the wall between U and slit
+            air = big - section - slits
+            air = air.offset(r, mf.JoinType.Round, circular_segments=24).offset(-r, mf.JoinType.Round, circular_segments=24)
+            plastic = (big - air - slits) ^ section.offset(0.01, mf.JoinType.Miter)
+            plastic = plastic.offset(-r_slit, mf.JoinType.Round, circular_segments=24).offset(
+                r_slit, mf.JoinType.Round, circular_segments=24) ^ w
+            if not plastic.is_empty():
+                slabs.append(plastic.extrude(b - a).translate([0, 0, a]))
+    cut = mf.Manifold.batch_boolean([w.extrude(t + 2).translate([0, 0, -1]) for w in windows], mf.OpType.Add)
+    return _checked((solid - cut) + mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
@@ -323,21 +364,10 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
     holes = _to_cs(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
 
-    def mouths(margin: float) -> mf.CrossSection:
-        return _to_cs(unary_union([_placed(c, shp_box(-c["ro"] - 4 - margin, c["e"] - 6 - margin, c["ro"] + 4 + margin,
-                                                      c["e"] + 1)) for c in cs]))
-    near, around = mouths(0.0), mouths(3 * RIM_CORNER)   # opening only near the mouths; 10x faster than plate-wide
-    slits = _to_cs(unary_union([_slit_2d(c) for c in cs])) ^ around   # the full slits are cut later; here their mouths
-
     def plan(d_face: float, d_hole: float) -> mf.CrossSection:
-        """The rim corners at the mouth, beside the bumps and slits, are rounded RIM_CORNER in plan at every
-        height, so they follow the top round and the bed chamfer instead of ending in a cut edge."""
         f = face.offset(-d_face, mf.JoinType.Round, circular_segments=32) if d_face > 1e-6 else face
         h = holes.offset(d_hole, mf.JoinType.Round, circular_segments=32) if d_hole > 1e-6 else holes
-        out = f - h - slits
-        opened = (out ^ around).offset(-RIM_CORNER, mf.JoinType.Round, circular_segments=32).offset(
-            RIM_CORNER, mf.JoinType.Round, circular_segments=32)
-        return (out - near) + (opened ^ near)
+        return f - h
 
     def nose(z: float) -> float:
         """Bottom rim edge: 45° from the bed (a round there prints ragged), then a quarter round to LIP_BOTTOM."""
@@ -397,23 +427,28 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
 
 
 def _bumps_2d(c: dict):
-    return _placed(c, unary_union([Point(hand * c["bx"], c["by"]).buffer(BUMP_R, quad_segs=8)   # 32 sides, as the 3D bump
-                                   for hand in (1, -1)]))
+    """Both bumps in plan: the round bumps, blended into the wall face behind them by BUMP_FUSE, inside the edge."""
+    channel = _u_2d(c["rc"], c["e"] + 1)
+    discs = unary_union([Point(hand * c["bx"], c["by"]).buffer(BUMP_R, quad_segs=8) for hand in (1, -1)])  # 32 sides
+    opening = channel.difference(discs).buffer(-BUMP_FUSE, quad_segs=12).buffer(BUMP_FUSE, quad_segs=12)
+    inside = shp_box(-c["ro"] - 1, -c["rc"] - 1, c["ro"] + 1, c["e"])
+    return _placed(c, channel.difference(opening).intersection(inside))
 
 
 def _bumps(c: dict, size: dict) -> mf.Manifold:
-    """The two bumps at the wall ends, from the coin floor up into the top rim's sloped underside, so the bump runs
-    into the rim with no ledge on top; the underside is a 45° cone where it overhangs the lip opening below."""
+    """The two bumps from the coin floor up into the top rim's sloped underside, so the bump runs into the rim with
+    no ledge on top; the underside narrows at 45° where it overhangs the lip opening below."""
     floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"] + size["slope_h"]
+    plan = _to_cs(_bumps_2d(c))
     over = max(0.0, c["rl"] - (c["bx"] - BUMP_R))      # how far the bump reaches past the lip edge below
-    cone_h = min(_on_layer(over), BUMP_R - LAYER)       # a taller cone would need a negative bottom radius
-    out = []
-    for hand in (1, -1):
-        b = mf.Manifold.cylinder(top - floor - cone_h, BUMP_R, BUMP_R, 32).translate([0, 0, floor + cone_h])
-        if cone_h:
-            b += mf.Manifold.cylinder(cone_h, BUMP_R - cone_h, BUMP_R, 32).translate([0, 0, floor])
-        out.append(b.translate([hand * c["bx"], c["by"], 0]))
-    return _placed_solid(c, out[0] + out[1])
+    cone_h = min(_on_layer(over), BUMP_R - LAYER)
+    steps = max(1, round(cone_h / LAYER)) if cone_h else 0
+    out = [plan.extrude(top - floor - cone_h).translate([0, 0, floor + cone_h])]
+    for k in range(steps):
+        z0 = floor + cone_h * k / steps
+        out.append(plan.offset(-(cone_h - z0 + floor), mf.JoinType.Round, circular_segments=16)
+                   .extrude(cone_h / steps).translate([0, 0, z0]))
+    return mf.Manifold.batch_boolean(out, mf.OpType.Add)
 
 
 def _keep_out(cs: list[dict], size: dict):
@@ -516,9 +551,10 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _body(cs, size)
     solid = _checked(solid - mf.Manifold.batch_boolean([_cavity(c, size) for c in cs], mf.OpType.Add))
     solid = _checked(solid + mf.Manifold.batch_boolean([_bumps(c, size) for c in cs], mf.OpType.Add))
-    cut = [_tip_relief(c, size, _bumps_2d(c)) for c in cs]
     slits = unary_union([_slit_2d(c) for c in cs])
-    cut.append(_to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
+    solid = _checked(solid - _to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
+    solid = _round_mouths(solid, cs, size)
+    cut = []
     t, weight = size["thick"], float(p["weight"])
     if front:   # printed on top, where thin strokes come out clean; boldness is for the bed side only
         cut.append(mf.CrossSection(front, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, t - RECESS]))
