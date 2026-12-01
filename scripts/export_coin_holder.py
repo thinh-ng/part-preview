@@ -2,7 +2,7 @@
 test pieces (the largest-coin cradle and the back text).
 
 Slider values come from a part-preview server (default: the Pi):
-    python scripts/export_coin_holder.py [server-url] [tests]
+    python scripts/export_coin_holder.py [server-url] [tests] [key=value ...]   (key=value overrides a slider)
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
 """
 import json
@@ -23,7 +23,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "models" / "coin_holder"))
 import model  # noqa: E402
 
-ARGS = [a for a in sys.argv[1:] if a != "tests"]
+OVERRIDES = {k: float(v) for k, v in (a.split("=", 1) for a in sys.argv[1:] if "=" in a)}   # e.g. overlap=1.2
+ARGS = [a for a in sys.argv[1:] if a != "tests" and "=" not in a]
 TESTS = "tests" in sys.argv[1:]
 SERVER = ARGS[0] if ARGS else "http://127.0.0.1:8765"
 BED = 256.0
@@ -193,6 +194,8 @@ def render_png(meshes, size, colour, plate=False):
 values = saved_values()
 if TESTS:   # the tests bracket the model's default grip, whatever the sliders were left at
     values = {**{q["key"]: q["default"] for q in model.PARAMS}, "country": values["country"]}
+values.update(OVERRIDES)
+if TESTS:
     laid = model.test_pieces(values)
     lo = np.min([piece.bounding_box()[:3] for _, piece in laid], axis=0)
     hi = np.max([piece.bounding_box()[3:] for _, piece in laid], axis=0)
@@ -295,7 +298,8 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
                                 '<Default Extension="config" ContentType="text/xml"/></Types>')
 
 land = model.country(values)["name"].lower()
-OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{'-tests' if TESTS else ''}.3mf"
+suffix = "".join(f"-{k}{v:g}" for k, v in sorted(OVERRIDES.items()))
+OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{'-tests' if TESTS else ''}{suffix}.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
     for name, data in files.items():
