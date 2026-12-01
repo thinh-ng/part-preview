@@ -36,8 +36,24 @@ PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height
                    "ironing_type": "topmost",   # owner: glossy top face so the matte engraved text shows on granite
                    # owner: flat rim underside on support; the support stands on the coin shelf, not the plate
                    "enable_support": "1", "support_on_build_plate_only": "0",
-                   "support_remove_small_overhang": "0"}   # the 1.4-2.6 mm rims count as small and lose their support
+                   "support_remove_small_overhang": "0",   # the 1.4-2.6 mm rims count as small and lose their support
+                   # owner: support straight down onto the coin shelf; tree branches reached the plate and grew pads
+                   "support_type": "normal(auto)", "raft_first_layer_expansion": "0", "brim_type": "no_brim",
+                   "bridge_no_support": "1",   # the bed-face letter ceilings are bridges; only the rims get support
+                   # Bambu's advice for PLA support under PETG: contact with no gap, solid interlaced contact layer
+                   "support_top_z_distance": "0", "support_interface_spacing": "0",
+                   "support_interface_pattern": "rectilinear_interlaced", "support_interface_speed": ["50"] * 6,
+                   "support_threshold_angle": "35"}
 OWNER_COLOUR = ["#A6A9AA"]
+SUPPORT_FILAMENT = "Generic PLA @BBL X2D 0.4 nozzle"   # owner: PLA spool on nozzle 2; PLA lets go of PETG
+SUPPORT_COLOUR = "#FFFFFF"
+# the slots of the X2D's nozzle variants, in Bambu Studio's order (CardShuffler_v3_Regular.3mf, 02.08.02.61)
+# per-filament lists named in no preset; one entry per filament in the reference project
+PER_FILAMENT = {"default_filament_colour", "enable_overhang_bridge_fan", "enable_pressure_advance",
+                "first_x_layer_part_fan_speed", "ironing_fan_speed", "overhang_threshold_participating_cooling",
+                "pre_start_fan_time", "pressure_advance"}
+VARIANTS = ["Direct Drive Standard", "Direct Drive High Flow", "Direct Drive E3D High Flow",
+            "Bowden Standard", "Bowden High Flow", "Bowden E3D High Flow"]
 
 
 def resolve_preset(kind, name):
@@ -132,6 +148,52 @@ def with_print_overrides(settings):
     return settings
 
 
+def with_support_filament(settings, petg):
+    """Adds the PLA as filament 2 on nozzle 2 and prints the support from it. Every per-filament list grows by one
+    block (one value, or one per nozzle variant), as Bambu Studio writes a project with more filaments."""
+    pla = resolve_preset("filament", SUPPORT_FILAMENT)
+    for key, value in list(settings.items()):
+        if not isinstance(value, list) or key.startswith("filament_mixed") or key == "filament_is_mixed":
+            continue
+        if not (key in petg or key in pla or key.startswith("filament_") or key in PER_FILAMENT):
+            continue
+        if key in ("filament_settings_id", "filament_map", "filament_nozzle_map", "filament_volume_map"):
+            continue
+        n = len(value)
+        if key == "filament_self_index":
+            block = ["2"] * n
+        elif key == "filament_extruder_variant":
+            settings[key] = VARIANTS * 2
+            continue
+        elif key in pla and isinstance(pla[key], list) and len(pla[key]) == n:
+            block = list(pla[key])
+        elif key in pla and isinstance(pla[key], list) and len(pla[key]) == 1:
+            block = list(pla[key]) * n
+        elif key in pla and not isinstance(pla[key], list):
+            block = [pla[key]] * n
+        else:
+            block = list(value)
+        settings[key] = list(value) + block
+    if settings.get("filament_self_index"):
+        settings["filament_self_index"] = ["1"] * len(VARIANTS) + ["2"] * len(VARIANTS)
+    for key in ("filament_colour", "filament_multi_colour", "default_filament_colour"):
+        if key in settings:
+            settings[key] = settings[key][:1] + [SUPPORT_COLOUR]
+    settings["filament_colour_type"] = settings["filament_colour_type"][:1] * 2
+    settings["filament_settings_id"] = [FILAMENT, SUPPORT_FILAMENT]
+    settings["filament_map"] = ["1", "2"]               # PETG on nozzle 1 (direct drive), PLA on nozzle 2
+    settings["filament_map_mode"] = "Manual"
+    settings["filament_nozzle_map"] = settings["filament_nozzle_map"][:1] * 2
+    settings["filament_volume_map"] = settings["filament_volume_map"][:1] * 2
+    # one 2 x 2 flush table per nozzle; each filament has its own nozzle, so these never run
+    settings["flush_volumes_matrix"] = ["0", "280", "280", "0"] * 2
+    settings["flush_volumes_vector"] = settings["flush_volumes_vector"][:1] * 4
+    settings["different_settings_to_system"] = settings["different_settings_to_system"] + [""]
+    settings["support_filament"] = "2"
+    settings["support_interface_filament"] = "2"
+    return settings
+
+
 def audit(settings, filament):
     """Fail if a filament value differs from the PETG preset, or a process value from stock beyond the overrides."""
     bad = []
@@ -139,7 +201,7 @@ def audit(settings, filament):
                 "textured_plate_temp", "cool_plate_temp", "fan_max_speed", "filament_max_volumetric_speed"):
         if key in filament and key in settings:
             want = filament[key] if isinstance(filament[key], list) else [filament[key]]
-            have = settings[key] if isinstance(settings[key], list) else [settings[key]]
+            have = settings[key][:max(1, len(settings[key]) // 2)] if isinstance(settings[key], list) else [settings[key]]
             if any(not same_value(h, want[0]) for h in have):
                 bad.append(f"{key}: {have} != preset {want}")
     process = resolve_preset("process", PROCESS)
@@ -255,6 +317,7 @@ for name in ("project_settings.config", "slice_info.config"):
 settings, petg = with_stock_presets(json.loads(files["Metadata/project_settings.config"]))
 settings = with_print_overrides(with_owner_colours(settings))
 audit(settings, petg)
+settings = with_support_filament(settings, petg)
 files["Metadata/project_settings.config"] = json.dumps(settings, indent=4)
 files["Metadata/filament_sequence.json"] = json.dumps(
     {f"plate_{i + 1}": {"nozzle_sequence": [], "optimal_assignment": [], "sequence": []} for i in range(len(plates))})
