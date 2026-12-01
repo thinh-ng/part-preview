@@ -23,12 +23,14 @@ NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
+GRIP = ["Whole wall flexes", "Spring finger"]
 SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 PARAMS = [
     dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
     dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=1.0),
     dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=3.0),
     dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.2),
+    dict(key="grip", label="What flexes", min=0, max=len(GRIP) - 1, step=1, default=0, options=GRIP),
     dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=0.84),
     dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=30.0),
     dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
@@ -53,6 +55,9 @@ SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 m
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
+FINGER_LEN = 12.0               # design choice: flexing length, bump to root, when the rim no longer rides on it
+FINGER_GAP = 3 * LAYER          # design choice: air between the spring finger and the top rim bridged over it
+CUT_ROUND = 0.4                 # design choice: rounding where the rim cut meets a face; under half the 0.84 wall
 BACK_WEB = 5.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
 BUMP_EDGE = 0.4                 # design choice: plastic between the bump and the outside edge
 TAB = 5.0                       # design choice: solid edge between neighbouring cradles
@@ -95,6 +100,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     if pre >= y_ov:
         raise ValueError("the bump press must be smaller than the snap overlap")
     slit = max(SLIT_MIN, y_ov + 0.4)
+    grip = int(p.get("grip", 0))
     rim = float(p["rim"])                     # owner: wide rim over the coin faces, like the Japanese holder
     count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
@@ -115,11 +121,11 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             # bump centre towards the edge: presses `pre` into a coin sitting back in the U by its clearance
             by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2) - RADIAL_CLEAR
             e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
-            lever = min(arm_len, by + mid * max_sweep)
+            lever = min(arm_len if grip == 0 else FINGER_LEN, by + mid * max_sweep)
             cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
-                          overlap=ov, stack_slot=slot, slope_h=slope_h)
+                          overlap=ov, stack_slot=slot, slope_h=slope_h, grip=grip)
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
@@ -153,25 +159,62 @@ def _u_2d(half: float, reach: float):
     return Point(0, 0).buffer(half, quad_segs=16).union(shp_box(-half, 0, half, reach))
 
 
-def _slit_2d(c: dict) -> Polygon:
-    """Slit behind each wall: straight from the edge, then round the back of the U, ending in a round cap."""
+def _slit_path(c: dict, hand: int) -> LineString:
+    """Centre line of the slit behind one wall: straight from the edge, then round the back of the U."""
     mid = (c["ri"] + c["ro"]) / 2
     length = c["arm_len"] + c["e"] - c["by"]           # from the edge; the wall flexes from the bump to the root
-    shapes = []
-    for hand in (1, -1):
-        pts = [(hand * mid, c["e"] + 1)]
-        if length <= c["e"]:
-            pts.append((hand * mid, c["e"] - length))
-        else:
-            sweep = (length - c["e"]) / mid
-            pts += [(hand * mid * math.cos(a), -mid * math.sin(a)) for a in np.linspace(0, sweep, 30)]
-        shapes.append(LineString(pts).buffer(c["slit"] / 2, cap_style="round", quad_segs=12))
-    return _placed(c, unary_union(shapes))
+    pts = [(hand * mid, c["e"] + 1)]
+    if length <= c["e"]:
+        pts.append((hand * mid, c["e"] - length))
+    else:
+        sweep = (length - c["e"]) / mid
+        pts += [(hand * mid * math.cos(a), -mid * math.sin(a)) for a in np.linspace(0, sweep, 30)]
+    return LineString(pts)
+
+
+def _slit_2d(c: dict) -> Polygon:
+    """Slit behind each wall, ending in a round cap."""
+    return _placed(c, unary_union([_slit_path(c, hand).buffer(c["slit"] / 2, cap_style="round", quad_segs=12)
+                                   for hand in (1, -1)]))
+
+
+def _beside_wall(c: dict):
+    """Band along each flexing wall, from inside the rim edge out past the slit, local to the cradle."""
+    mid = (c["ri"] + c["ro"]) / 2
+    return unary_union([_slit_path(c, hand).buffer(mid - c["rl"] + 0.5, cap_style="flat") for hand in (1, -1)])
+
+
+def _rim_cut(c: dict, size: dict) -> list[mf.Manifold]:
+    """Frees the spring finger from the rim: the bottom rim beside it goes, and an air gap separates it from the top
+    rim, which bridges the slit."""
+    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
+    hole = _u_2d(c["rl"], c["e"] + 1)
+    bumps = unary_union([Point(hand * c["bx"], c["by"]).buffer(BUMP_R, quad_segs=8) for hand in (1, -1)])
+    band = _beside_wall(c)
+    # remaining rim corners at the root of the wall are rounded by closing the opening
+    free = hole.union(band.intersection(_u_2d(c["rc"], c["e"] + 1))).buffer(RIM_CORNER, quad_segs=12).buffer(
+        -RIM_CORNER, quad_segs=12).intersection(_u_2d(c["rc"], c["e"] + 1)).difference(bumps)
+    free = _to_cs(_placed(c, free))
+
+    def bed_cut(z1: float) -> mf.Manifold:
+        """Extrusion up to z1, widened by CUT_ROUND at the bed into a 45° chamfer."""
+        cuts = sorted({round(z, 6) for z in [CUT_ROUND * k / 4 for k in range(5)] + [z1] if z <= z1})
+        slabs = [free.offset(CUT_ROUND - (a + b) / 2, mf.JoinType.Round, circular_segments=32).extrude(b - a)
+                 .translate([0, 0, a]) if (a + b) / 2 < CUT_ROUND else free.extrude(b - a).translate([0, 0, a])
+                 for a, b in zip(cuts, cuts[1:])]
+        slabs.append(free.offset(CUT_ROUND, mf.JoinType.Round, circular_segments=32).extrude(1).translate([0, 0, -1]))
+        return mf.Manifold.batch_boolean(slabs, mf.OpType.Add)
+
+    gap = _placed(c, band.intersection(_u_2d(c["ro"], c["e"] + 1)).union(bumps))
+    return [bed_cut(floor),
+            _to_cs(gap).extrude(FINGER_GAP).translate([0, 0, top])]
 
 
 def _arm_strain(c: dict) -> float:
     """Root strain (%) of one wall bent in the layer plane by the bump; the lips ride on the wall and stiffen it."""
     hb = LIP_BOTTOM + c["raise_floor"]
+    if c["grip"]:   # the rim is cut free of the wall; the wall alone bends
+        return 3 * c["overlap"] * (c["ri"] - c["rc"]) / 2 / c["arm_len"] ** 2 * 100
     rows = [  # (inner edge, outer edge, height) across the wall, measured from the cradle centre
         (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
         (c["rl"], c["ri"], hb),
@@ -303,42 +346,51 @@ def _round_tips(plan, radius: float):
 
 
 def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
-    """Rounds every corner at the mouth: wall ends, bumps and slit openings, at lip height and at coin height."""
+    """Rounds the wall ends, bumps and slit openings at the mouth over the coin height; _body rounds the rims."""
     face = _rounded_rect(size["length"], size["width"], CORNER).difference(_slit_2d(c))
     floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
-    # At rim height the rim and wall are about 4 mm wide and take a round corner. At coin height only the last
-    # 2 mm at the edge is rounded, where the bump makes the wall thick; deeper in, the opening would erase it.
-    bands = ((c["rl"], -1, floor, None, RIM_CORNER, 3 * BUMP_R), (c["rc"], floor, top, bumps, TIP_ROUND, 2.0),
-             (c["rl"], top, size["thick"] + 1, None, RIM_CORNER, 3 * BUMP_R))
-    out = []
-    for half, z0, z1, extra, radius, depth in bands:
-        plan = face.difference(_placed(c, _u_2d(half, c["e"] + 1)))
-        if extra is not None:
-            plan = plan.union(extra)
-        near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - depth, c["ro"] + 3, c["e"] + 1))
-        relief = plan.difference(_round_tips(plan, radius)).intersection(near_edge)
-        if not relief.is_empty:
-            out.append(_to_cs(relief).extrude(z1 - z0).translate([0, 0, z0]))
-    return mf.Manifold.batch_boolean(out, mf.OpType.Add)
+    plan = face.difference(_placed(c, _u_2d(c["rc"], c["e"] + 1))).union(bumps)
+    # only the last 2 mm at the edge, where the bump makes the wall thick; deeper in, the opening would erase it
+    near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - 2.0, c["ro"] + 3, c["e"] + 1))
+    relief = plan.difference(_round_tips(plan, TIP_ROUND)).intersection(near_edge)
+    return _to_cs(relief).extrude(top - floor).translate([0, 0, floor])
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
     """Plate with a 45° bed chamfer and its outer top edge rounded TOP_ROUND. Round the U openings, the bottom
-    rim ends in a half-round nose across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
+    rim edge is chamfered then rounded across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
     holes = _to_cs(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
+    slit_top = {c["key"]: LIP_BOTTOM + size["slot"] + FINGER_GAP if c["grip"] else t for c in cs}
+    slits = {z: _to_cs(unary_union([_slit_2d(c) for c in cs if slit_top[c["key"]] >= z])) for z in set(slit_top.values())}
 
-    def plan(d_face: float, d_hole: float) -> mf.CrossSection:
+    def mouths(margin: float) -> mf.CrossSection:
+        return _to_cs(unary_union([_placed(c, shp_box(-c["ro"] - 4 - margin, c["e"] - 6 - margin, c["ro"] + 4 + margin,
+                                                      c["e"] + 1)) for c in cs]))
+    near, around = mouths(0.0), mouths(3 * RIM_CORNER)   # opening only near the mouths; 10x faster than plate-wide
+    slits = {z: cut ^ around for z, cut in slits.items()}   # the full slits are cut later; here only their mouths
+
+    def plan(d_face: float, d_hole: float, z: float) -> mf.CrossSection:
+        """The rim corners at the mouth, beside the bumps and slits, are rounded RIM_CORNER in plan at every
+        height, so they follow the top round and the bed chamfer instead of ending in a cut edge."""
         f = face.offset(-d_face, mf.JoinType.Round, circular_segments=32) if d_face > 1e-6 else face
         h = holes.offset(d_hole, mf.JoinType.Round, circular_segments=32) if d_hole > 1e-6 else holes
-        return f - h
+        out = f - h
+        for top, cut in slits.items():
+            if z < top:
+                out -= cut
+        opened = (out ^ around).offset(-RIM_CORNER, mf.JoinType.Round, circular_segments=32).offset(
+            RIM_CORNER, mf.JoinType.Round, circular_segments=32)
+        return (out - near) + (opened ^ near)
 
-    def half_round(z: float, z0: float, height: float) -> float:
-        """Inset of a half-round nose spanning z0..z0+height at height z."""
-        r = height / 2
-        dz = z - (z0 + r)
-        return r - math.sqrt(max(r * r - dz * dz, 0.0)) if abs(dz) < r else 0.0
+    def nose(z: float) -> float:
+        """Bottom rim edge: 45° from the bed (a round there prints ragged), then a quarter round to LIP_BOTTOM."""
+        r = LIP_BOTTOM / 2
+        if z < r:
+            return r - z
+        dz = z - r
+        return r - math.sqrt(max(r * r - dz * dz, 0.0)) if dz < r else 0.0
 
     def d_face(z: float) -> float:
         if z < BED_CHAMFER:
@@ -360,7 +412,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
             top = r_top - math.sqrt(max(r_top ** 2 - (z - z_tan) ** 2, 0.0))
         else:
             top = 0.0
-        return half_round(z, 0.0, LIP_BOTTOM) + top
+        return nose(z) + top
 
     steps = 8
     cuts = {0.0, t, BED_CHAMFER}
@@ -370,7 +422,8 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     cuts |= {z_tan + r_top * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
     cuts |= {z_low + (z_tan - z_low) * k / steps for k in range(steps + 1)}
     cuts = sorted({round(z, 6) for z in cuts if 0 <= z <= t})   # near-equal cuts would leave hairline gaps
-    slabs = [plan(d_face((a + b) / 2), d_hole((a + b) / 2)).extrude(b - a).translate([0, 0, a])
+    cuts = sorted(set(cuts) | {round(z, 6) for z in slit_top.values() if 0 < z < t})
+    slabs = [plan(d_face((a + b) / 2), d_hole((a + b) / 2), (a + b) / 2).extrude(b - a).translate([0, 0, a])
              for a, b in zip(cuts, cuts[1:]) if b - a > 1e-4]
     return _checked(mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
@@ -510,8 +563,10 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _checked(solid - mf.Manifold.batch_boolean([_cavity(c, size) for c in cs], mf.OpType.Add))
     solid = _checked(solid + mf.Manifold.batch_boolean([_bumps(c, size) for c in cs], mf.OpType.Add))
     cut = [_tip_relief(c, size, _bumps_2d(c)) for c in cs]
-    slits = unary_union([_slit_2d(c) for c in cs])
-    cut.append(_to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
+    for c in cs:
+        cut += _rim_cut(c, size) if c["grip"] else []
+        slit_top = LIP_BOTTOM + size["slot"] + FINGER_GAP if c["grip"] == 1 else size["thick"] + 1
+        cut.append(_to_cs(_slit_2d(c)).extrude(slit_top + 1).translate([0, 0, -1]))
     t, weight = size["thick"], float(p["weight"])
     if front:   # printed on top, where thin strokes come out clean; boldness is for the bed side only
         cut.append(mf.CrossSection(front, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, t - RECESS]))
