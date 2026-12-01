@@ -181,6 +181,7 @@ def with_support_filament(settings, petg):
             settings[key] = settings[key][:1] + [SUPPORT_COLOUR]
     settings["filament_colour_type"] = settings["filament_colour_type"][:1] * 2
     settings["filament_settings_id"] = [FILAMENT, SUPPORT_FILAMENT]
+    settings["filament_ids"] = [petg["filament_id"], pla["filament_id"]]   # the template carried a PLA id
     settings["filament_map"] = ["1", "2"]               # PETG on nozzle 1 (direct drive), PLA on nozzle 2
     settings["filament_map_mode"] = "Manual"
     settings["filament_nozzle_map"] = settings["filament_nozzle_map"][:1] * 2
@@ -191,6 +192,9 @@ def with_support_filament(settings, petg):
     settings["different_settings_to_system"] = settings["different_settings_to_system"] + [""]
     settings["support_filament"] = "2"
     settings["support_interface_filament"] = "2"
+    # Bambu Studio keeps only the process values listed as changed and takes the rest from the preset
+    changed = set(settings["different_settings_to_system"][0].split(";")) - {""}
+    settings["different_settings_to_system"][0] = ";".join(sorted(changed | {"support_filament", "support_interface_filament"}))
     return settings
 
 
