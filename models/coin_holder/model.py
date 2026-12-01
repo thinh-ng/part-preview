@@ -47,7 +47,7 @@ RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
 RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
-TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat top above the rim's sloped underside
+TOP_SKIN = 14 * LAYER           # owner: rounder rim edge; rounded 1.4 mm down to where the slope starts
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
@@ -322,8 +322,8 @@ def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
 
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
-    """Plate with a 45° bed chamfer, the outer top edge rounded TOP_ROUND and the rim edges round the U
-    openings rounded TOP_SKIN, which is all the rim's thickness at its inner edge."""
+    """Plate with a 45° bed chamfer and its outer top edge rounded TOP_ROUND. Round the U openings, the bottom
+    rim ends in a half-round nose across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
     holes = _to_cs(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
@@ -333,21 +333,32 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
         h = holes.offset(d_hole, mf.JoinType.Round, circular_segments=32) if d_hole > 1e-6 else holes
         return f - h
 
-    def rounding(z: float, radius: float) -> float:
-        dz = z - (t - radius)
-        return radius - math.sqrt(max(radius ** 2 - dz ** 2, 0.0)) if dz > 0 else 0.0
+    def half_round(z: float, z0: float, height: float) -> float:
+        """Inset of a half-round nose spanning z0..z0+height at height z."""
+        r = height / 2
+        dz = z - (z0 + r)
+        return r - math.sqrt(max(r * r - dz * dz, 0.0)) if abs(dz) < r else 0.0
 
-    steps = 6
-    slabs = []
-    for i in range(steps):                                 # 45° bed chamfer
-        z0, z1 = BED_CHAMFER * i / steps, BED_CHAMFER * (i + 1) / steps
-        slabs.append(plan(BED_CHAMFER - z1, BED_CHAMFER - z1).extrude(z1 - z0).translate([0, 0, z0]))
-    start = t - max(TOP_ROUND, TOP_SKIN)
-    slabs.append(plan(0, 0).extrude(start - BED_CHAMFER).translate([0, 0, BED_CHAMFER]))
-    cuts = sorted({start, t} | {t - r + r * math.sin(math.pi / 2 * k / steps)
-                                for r in (TOP_ROUND, TOP_SKIN) for k in range(1, steps)})
-    for z0, z1 in zip(cuts, cuts[1:]):                    # rounded top edges
-        slabs.append(plan(rounding(z1, TOP_ROUND), rounding(z1, TOP_SKIN)).extrude(z1 - z0).translate([0, 0, z0]))
+    def d_face(z: float) -> float:
+        if z < BED_CHAMFER:
+            return BED_CHAMFER - z
+        dz = z - (t - TOP_ROUND)
+        return TOP_ROUND - math.sqrt(max(TOP_ROUND ** 2 - dz * dz, 0.0)) if dz > 0 else 0.0
+
+    def d_hole(z: float) -> float:   # top rim: one round over its whole edge, ending where the slope starts
+        dz = z - (t - TOP_SKIN)
+        top = TOP_SKIN - math.sqrt(max(TOP_SKIN ** 2 - dz * dz, 0.0)) if dz > 0 else 0.0
+        return half_round(z, 0.0, LIP_BOTTOM) + top
+
+    steps = 8
+    cuts = {0.0, t, BED_CHAMFER}
+    cuts |= {BED_CHAMFER * k / 6 for k in range(6)}
+    cuts |= {t - TOP_ROUND + TOP_ROUND * math.sin(math.pi / 2 * k / steps) for k in range(steps)}
+    cuts |= {LIP_BOTTOM / 2 - LIP_BOTTOM / 2 * math.cos(math.pi * k / steps) for k in range(steps + 1)}
+    cuts |= {t - TOP_SKIN + TOP_SKIN * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
+    cuts = sorted({round(z, 6) for z in cuts if 0 <= z <= t})   # near-equal cuts would leave hairline gaps
+    slabs = [plan(d_face((a + b) / 2), d_hole((a + b) / 2)).extrude(b - a).translate([0, 0, a])
+             for a, b in zip(cuts, cuts[1:]) if b - a > 1e-4]
     return _checked(mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
 
