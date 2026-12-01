@@ -50,8 +50,8 @@ HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 LIP_BOTTOM = 8 * LAYER          # owner: as thin as possible; 0.8 mm floor ring under the stack
-RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
-RIM_FILLET = 0.6                # owner: the top of the rim's sloped underside looked sharp; blend it in
+RIM_OVERHANG = 90.0                # owner: flat rim underside, printed on PLA support from the second nozzle
+RIM_FILLET = 0.5                # rim edge rounded at the underside and at the top, half the 1.0 mm top rim each
 TOP_SKIN = 10 * LAYER           # owner: as thin as possible; the top rim edge is rounded across it
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -350,7 +350,8 @@ def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
     the top rim, TIP_ROUND at coin height, where the bump must survive it; beside the slit, under half the 0.84 mm
     wall. A step between them would leave the wall standing proud of the rim's rounded corner, so the round changes
     gradually through the bottom rim and along the top rim's sloped underside."""
-    floor, top, sh = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"], size["slope_h"]
+    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
+    sh = size["slope_h"] or RIM_FILLET   # a flat rim blends over its rounded underside edge instead
     if z < floor:
         f, inner = 1 - z / floor, c["rl"]
     elif z <= top:
