@@ -23,7 +23,6 @@ NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
-SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
 # owner: this part needs no customisation, so the preview shows no sliders; the values live here
 DEFAULTS = dict(
     country=0,       # Thailand
@@ -35,7 +34,6 @@ DEFAULTS = dict(
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
     front=1,         # Animal
     back=6,          # Native name, large
-    show=1,          # Holder only
 )
 PARAMS = []
 
@@ -86,7 +84,7 @@ GRANITE = (0.58, 0.58, 0.60)
 
 def _checked(solid: mf.Manifold) -> mf.Manifold:
     if solid.status() != mf.Error.NoError or solid.volume() <= 0:
-        raise ValueError("geometry failed to build; change a slider")
+        raise ValueError("geometry failed to build; check the values in DEFAULTS")
     return solid
 
 
@@ -497,18 +495,9 @@ def _bumps_2d(c: dict):
 
 def _bumps(c: dict, size: dict) -> mf.Manifold:
     """The two bumps from the coin floor up into the top rim's sloped underside, so the bump runs into the rim with
-    no ledge on top; the underside narrows at 45° where it overhangs the lip opening below."""
+    no ledge on top. The rim reaches RIM_PAST_BUMP past the bump, so the floor ring always carries it."""
     floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"] + size["slope_h"]
-    plan = _to_cs(_bumps_2d(c))
-    over = max(0.0, c["rl"] - (c["bx"] - BUMP_R))      # how far the bump reaches past the lip edge below
-    cone_h = min(_on_layer(over), BUMP_R - LAYER)
-    steps = max(1, round(cone_h / LAYER)) if cone_h else 0
-    out = [plan.extrude(top - floor - cone_h).translate([0, 0, floor + cone_h])]
-    for k in range(steps):
-        z0 = floor + cone_h * k / steps
-        out.append(plan.offset(-(cone_h - z0 + floor), mf.JoinType.Round, circular_segments=16)
-                   .extrude(cone_h / steps).translate([0, 0, z0]))
-    return mf.Manifold.batch_boolean(out, mf.OpType.Add)
+    return _to_cs(_bumps_2d(c)).extrude(top - floor).translate([0, 0, floor])
 
 
 def _keep_out(cs: list[dict], size: dict):
@@ -560,7 +549,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
         name, m = chosen
         s = _fit(m, front_region, 0, spine_y, FRONT_H)
         if s * m.size[1] < 6:
-            raise ValueError("no room for the front motif; pick None or lower the arm thickness")
+            raise ValueError("no room for the front motif; set DEFAULTS front to None (0)")
         front_rings += m.placed(s, 0, spine_y)
         info["front motif"] = f"{name}, {s * m.size[0]:.1f} x {s * m.size[1]:.1f} mm"
     back_rings = []
@@ -569,7 +558,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
         name, m = chosen
         s = _fit(m, region, 0, spine_y, BACK_H)
         if s * m.size[1] < 4:
-            raise ValueError("no room for the back motif; pick another")
+            raise ValueError("no room for the back motif; set another DEFAULTS back")
         back_rings = m.placed(s, 0, spine_y, mirror_y=True)
         info["back motif"] = f"{name}, {s * m.size[0]:.1f} x {s * m.size[1]:.1f} mm"
         info["back size"] = (s * m.size[0], s * m.size[1])
@@ -590,11 +579,11 @@ def layout(p: dict) -> tuple[list[dict], dict]:
         labels_fit = _labels_fit(cs, size)
         if not labels_fit:
             continue
-        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), 20) * chosen[1].size[1] >= BACK_MIN_H:
+        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), BACK_H) * chosen[1].size[1] >= BACK_MIN_H:
             return cs, size
     if labels_fit:
-        raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; pick another")
-    raise ValueError("the slits leave no room for the labels; shorten the flexing walls")
+        raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; set another DEFAULTS back")
+    raise ValueError("the slits leave no room for the labels; lower DEFAULTS arm_len")
 
 
 def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
@@ -625,7 +614,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _checked(solid - mf.Manifold.batch_boolean(cut, mf.OpType.Add))
     pieces = [s for s in solid.decompose() if s.volume() > 1.0]   # drops zero-volume slivers left by the rounding
     if len(pieces) != 1:
-        raise ValueError("the holder came out in more than one piece; shorten the walls")
+        raise ValueError("the holder came out in more than one piece; lower DEFAULTS arm_len")
     solid = pieces[0]
     return solid, cs, size, info
 
@@ -635,19 +624,9 @@ def _check_layout(cs: list[dict], size: dict) -> None:
         slit = _slit_2d(c)
         for o in cs:
             if o is not c and slit.intersects(Point(o["x"], o["y"]).buffer(o["rc"] + 1.0)):
-                raise ValueError("an arm slit runs into the next cradle; shorten the arms")
+                raise ValueError("an arm slit runs into the next cradle; lower DEFAULTS arm_len")
         if c["raise_floor"] < 0:
             raise ValueError("stack taller than the slot")
-
-
-def coins(cs: list[dict]) -> list[tuple[str, mf.Manifold]]:
-    out = []
-    for c in cs:
-        z = LIP_BOTTOM + c["raise_floor"]
-        for i in range(c["n"]):
-            disc = mf.Manifold.cylinder(c["t"] - 0.05, c["r"], c["r"], SEG).translate([c["x"], c["y"], z + i * c["t"]])
-            out.append((f"coin {c['key']}", disc, c["colour"]))
-    return out
 
 
 def _test_cradle(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold:
@@ -684,33 +663,13 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
 
 
 def parts(p: dict) -> list[tuple[str, mf.Manifold]]:
-    p = _values(p)
-    if SHOW[int(p["show"])] == "Test pieces":
-        return test_pieces(p)
-    solid, cs, size, _ = holder(p)
-    show = SHOW[int(p["show"])]
-    if show == "Holder only":
-        return [("holder", solid)]
-    if show == "Holder, back face up":
-        return [("holder", solid.rotate([180, 0, 0]).translate([0, 0, size["thick"]]))]
-    if show == "Test cradle (largest coin)":
-        return [("test cradle", _test_cradle(solid, cs, size))]
-    return [("holder", solid)] + [(name, disc) for name, disc, _ in coins(cs)]
+    return [("holder", holder(p)[0])]
 
 
 def build(**p):
-    p = _values(p)
-    verts, tris, cols, offset = [], [], [], 0
-    colours = {name: colour for name, _, colour in coins(cradles(p)[0])}
-    for name, solid in parts(p):
-        mesh = solid.to_mesh()
-        v, t = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts)
-        verts.append(v)
-        tris.append(t + offset)
-        colour = colours.get(name, GRANITE)
-        cols.append(np.tile(colour, (len(t), 1)))
-        offset += len(v)
-    return np.vstack(verts), np.vstack(tris), np.vstack(cols)
+    mesh = parts(p)[0][1].to_mesh()
+    v, t = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts)
+    return v, t, np.tile(GRANITE, (len(t), 1))
 
 
 def stats(p):

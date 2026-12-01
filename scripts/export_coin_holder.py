@@ -1,8 +1,8 @@
 """Export the coin holder as a Bambu Studio 3MF with one plate holding the holder, or with `tests`, one plate of
 test pieces (the largest-coin cradle and the back text).
 
-Slider values come from a part-preview server (default: the Pi):
-    python scripts/export_coin_holder.py [server-url] [tests] [key=value ...]   (key=value overrides a slider)
+Values come from the model's DEFAULTS:
+    python scripts/export_coin_holder.py [tests] [key=value ...]   (key=value overrides a DEFAULTS entry)
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
 """
 import json
@@ -10,7 +10,6 @@ import os
 import re
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -24,9 +23,7 @@ sys.path.insert(0, str(HERE.parent / "models" / "coin_holder"))
 import model  # noqa: E402
 
 OVERRIDES = {k: float(v) for k, v in (a.split("=", 1) for a in sys.argv[1:] if "=" in a)}   # e.g. overlap=1.2
-ARGS = [a for a in sys.argv[1:] if a != "tests" and "=" not in a]
 TESTS = "tests" in sys.argv[1:]
-SERVER = ARGS[0] if ARGS else "http://127.0.0.1:8765"
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
 OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio
@@ -38,13 +35,6 @@ PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height
                    "initial_layer_print_height": "0.1",   # owner: 0.1 mm first layer; no support (rim at 70°)
                    "ironing_type": "topmost"}   # owner: glossy top face so the matte engraved text shows on granite
 OWNER_COLOUR = ["#A6A9AA"]
-
-
-def saved_values():
-    with urllib.request.urlopen(f"{SERVER}/api/schema?model=coin_holder", timeout=20) as r:
-        values = json.load(r)["values"]
-    print("slider values from", SERVER, values)
-    return values
 
 
 def resolve_preset(kind, name):
@@ -192,10 +182,7 @@ def render_png(meshes, size, colour, plate=False):
         return path.read_bytes()
 
 
-values = {**model.DEFAULTS, **saved_values()}
-if TESTS:   # the tests use the model's fixed values, whatever the sliders were left at
-    values = dict(model.DEFAULTS)
-values.update(OVERRIDES)
+values = {**model.DEFAULTS, **OVERRIDES}
 if TESTS:
     laid = model.test_pieces(values)
     lo = np.min([piece.bounding_box()[:3] for _, piece in laid], axis=0)
