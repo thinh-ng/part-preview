@@ -24,18 +24,26 @@ COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
 SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle (largest coin)", "Test pieces"]
-PARAMS = [
-    dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-    dict(key="overlap", label="Snap overlap per side (mm)", min=0.5, max=3.0, step=0.1, default=0.7),   # owner: 1.0 was hard to pull out
-    dict(key="rim", label="Rim over the coin faces (mm)", min=0.8, max=4.0, step=0.1, default=3.0),
-    dict(key="preload", label="Bump press on a seated coin (mm)", min=0, max=0.6, step=0.05, default=0.1),
-    dict(key="arm", label="Wall thickness (mm)", min=0.84, max=2.52, step=0.42, default=0.84),
-    dict(key="arm_len", label="Flexing wall length, bump to root (mm)", min=10, max=30, step=0.5, default=30.0),
-    dict(key="weight", label="Back text boldness (mm added per side)", min=0, max=0.35, step=0.05, default=0.2),
-    dict(key="front", label="Front motif (centre)", min=0, max=len(FRONT) - 1, step=1, default=1, options=FRONT),
-    dict(key="back", label="Back motif", min=0, max=len(BACK) - 1, step=1, default=6, options=BACK),
-    dict(key="show", label="Show", min=0, max=len(SHOW) - 1, step=1, default=1, options=SHOW),
-]
+# owner: this part needs no customisation, so the preview shows no sliders; the values live here
+DEFAULTS = dict(
+    country=0,       # Thailand
+    overlap=0.7,     # owner: 1.0 was hard to pull out; 0.7 fits well
+    rim=2.4,         # owner: wide rim over the coin faces; 3.0 rode on the flexing wall and made the coin
+                     # hard to slide out, 2.4 gives the wall about 2/3 the stiffness
+    preload=0.1,     # owner: lower bump press
+    arm=0.84,        # wall thickness, 2 lines
+    arm_len=30.0,    # flexing wall length cap, bump to root
+    weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
+    front=1,         # Animal
+    back=6,          # Native name, large
+    show=1,          # Holder only
+)
+PARAMS = []
+
+
+def _values(p: dict) -> dict:
+    return {**DEFAULTS, **p}
+
 
 # --- fixed values (mm); every value names its source ---
 # coins, their sources and their layout: coin_countries.py
@@ -170,6 +178,11 @@ def _slit_2d(c: dict) -> Polygon:
     """Slit behind each wall, ending in a round cap."""
     return _placed(c, unary_union([_slit_path(c, hand).buffer(c["slit"] / 2, cap_style="round", quad_segs=12)
                                    for hand in (1, -1)]))
+
+
+def _rim_hole_2d(c: dict):
+    """Opening through the rims: the U at the rim edge, out past the edge, local to the cradle."""
+    return _u_2d(c["rl"], c["e"] + 1)
 
 
 def _arm_strain(c: dict) -> float:
@@ -313,7 +326,7 @@ def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
         f, inner = 0.0, c["rc"]
     elif z < top + sh:
         f = (z - top) / sh
-        inner = c["rc"] - (c["rc"] - c["rl"]) * f
+        inner = c["rc"] - (c["rc"] - c["rl"]) * f   # the slope's edge, as _cavity cuts it
     else:
         f, inner = 1.0, c["rl"]
     wall = (c["ri"] - c["rc"]) / 2 - 0.02
@@ -355,7 +368,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     rim edge is chamfered then rounded across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
-    holes = [(c, _to_cs(_placed(c, _u_2d(c["rl"], c["e"] + 1)))) for c in cs]
+    holes = [(c, _to_cs(_placed(c, _rim_hole_2d(c)))) for c in cs]
     all_holes = mf.CrossSection.batch_boolean([h for _, h in holes], mf.OpType.Add)
 
     def plan(d_face: float, z: float) -> mf.CrossSection:
@@ -424,13 +437,15 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     coin = (mf.Manifold.cylinder(top - floor, rc, rc, SEG)
             + mf.Manifold.cube([2 * rc, reach, top - floor]).translate([-rc, 0, 0])).translate([0, 0, floor])
     sh = size["slope_h"]
+    rim_hole = _rim_hole_2d(c)
+    channel = _u_2d(rc, reach)
     slope = []
     for a, b in zip(size["cuts"], size["cuts"][1:]):
         if a >= top - 1e-6 and b <= top + sh + 1e-6:   # cuts are rounded to 6 decimals
-            r = rc - (rc - rl) * ((a + b) / 2 - top) / sh
-            slope.append(_to_cs(_u_2d(r, reach)).extrude(b - a).translate([0, 0, a]))
-    lip = (mf.Manifold.cylinder(size["thick"] + 2, rl, rl, SEG)
-           + mf.Manifold.cube([2 * rl, reach, size["thick"] + 2]).translate([-rl, 0, 0])).translate([0, 0, -1])
+            d = (rc - rl) * (1 - ((a + b) / 2 - top) / sh)
+            plan = rim_hole.buffer(d, quad_segs=16).intersection(channel) if d > 1e-6 else rim_hole
+            slope.append(_to_cs(plan).extrude(b - a).translate([0, 0, a]))
+    lip = _to_cs(rim_hole).extrude(size["thick"] + 2).translate([0, 0, -1])
     out = coin + lip + mf.Manifold.batch_boolean(slope, mf.OpType.Add)
     return _placed_solid(c, out)
 
@@ -556,6 +571,7 @@ def _plan(p: dict) -> tuple[list[dict], dict, list, list, dict]:
 
 
 def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
+    p = _values(p)
     cs, size, front, back, info = _plan(p)
     solid = _body(cs, size)
     solid = _checked(solid - mf.Manifold.batch_boolean([_cavity(c, size) for c in cs], mf.OpType.Add))
@@ -615,6 +631,7 @@ def test_overlaps(p: dict) -> list[float]:
 
 def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
     """The largest-coin cradle with no engraving, in print orientation."""
+    p = _values(p)
     pieces = []
     for o in test_overlaps(p):
         q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
@@ -631,6 +648,7 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
 
 
 def parts(p: dict) -> list[tuple[str, mf.Manifold]]:
+    p = _values(p)
     if SHOW[int(p["show"])] == "Test pieces":
         return test_pieces(p)
     solid, cs, size, _ = holder(p)
@@ -645,6 +663,7 @@ def parts(p: dict) -> list[tuple[str, mf.Manifold]]:
 
 
 def build(**p):
+    p = _values(p)
     verts, tris, cols, offset = [], [], [], 0
     colours = {name: colour for name, _, colour in coins(cradles(p)[0])}
     for name, solid in parts(p):
@@ -659,6 +678,7 @@ def build(**p):
 
 
 def stats(p):
+    p = _values(p)
     cs, size, _, _, info = _plan(p)
     out = {"outside": f"{size['length']:.1f} x {size['width']:.1f} x {size['thick']:.2f} mm",
            "bed": "fits (256 x 256)" if size["length"] < 236 else "too long"}

@@ -191,9 +191,9 @@ def render_png(meshes, size, colour, plate=False):
         return path.read_bytes()
 
 
-values = saved_values()
-if TESTS:   # the tests bracket the model's default grip, whatever the sliders were left at
-    values = {**{q["key"]: q["default"] for q in model.PARAMS}, "country": values["country"]}
+values = {**model.DEFAULTS, **saved_values()}
+if TESTS:   # the tests use the model's fixed values, whatever the sliders were left at
+    values = dict(model.DEFAULTS)
 values.update(OVERRIDES)
 if TESTS:
     laid = model.test_pieces(values)
