@@ -402,9 +402,9 @@ def _bumps_2d(c: dict):
 
 
 def _bumps(c: dict, size: dict) -> mf.Manifold:
-    """The two bumps at the wall ends, over the coin height; the underside is a 45° cone where it overhangs the
-    lip opening below."""
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
+    """The two bumps at the wall ends, from the coin floor up into the top rim's sloped underside, so the bump runs
+    into the rim with no ledge on top; the underside is a 45° cone where it overhangs the lip opening below."""
+    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"] + size["slope_h"]
     over = max(0.0, c["rl"] - (c["bx"] - BUMP_R))      # how far the bump reaches past the lip edge below
     cone_h = min(_on_layer(over), BUMP_R - LAYER)       # a taller cone would need a negative bottom radius
     out = []
