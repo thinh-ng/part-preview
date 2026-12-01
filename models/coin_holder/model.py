@@ -49,6 +49,7 @@ LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the sta
 RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
 TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat top above the rim's sloped underside
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
+RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
 BACK_WEB = 5.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
@@ -303,15 +304,17 @@ def _round_tips(plan, radius: float):
 def _tip_relief(c: dict, size: dict, bumps) -> mf.Manifold:
     """Rounds every corner at the mouth: wall ends, bumps and slit openings, at lip height and at coin height."""
     face = _rounded_rect(size["length"], size["width"], CORNER).difference(_slit_2d(c))
-    near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - 3 * BUMP_R, c["ro"] + 3, c["e"] + 1))
-    radius = min(TIP_ROUND, 0.45 * c["t_arm"])         # a larger opening would erase the thin wall
     floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
+    # At rim height the rim and wall are about 4 mm wide and take a round corner. At coin height only the last
+    # 2 mm at the edge is rounded, where the bump makes the wall thick; deeper in, the opening would erase it.
+    bands = ((c["rl"], -1, floor, None, RIM_CORNER, 3 * BUMP_R), (c["rc"], floor, top, bumps, TIP_ROUND, 2.0),
+             (c["rl"], top, size["thick"] + 1, None, RIM_CORNER, 3 * BUMP_R))
     out = []
-    for half, z0, z1, extra in ((c["rl"], -1, floor, None), (c["rc"], floor, top, bumps),
-                                (c["rl"], top, size["thick"] + 1, None)):
+    for half, z0, z1, extra, radius, depth in bands:
         plan = face.difference(_placed(c, _u_2d(half, c["e"] + 1)))
         if extra is not None:
             plan = plan.union(extra)
+        near_edge = _placed(c, shp_box(-c["ro"] - 3, c["e"] - depth, c["ro"] + 3, c["e"] + 1))
         relief = plan.difference(_round_tips(plan, radius)).intersection(near_edge)
         if not relief.is_empty:
             out.append(_to_cs(relief).extrude(z1 - z0).translate([0, 0, z0]))
