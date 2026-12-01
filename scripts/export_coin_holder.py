@@ -35,7 +35,8 @@ PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height
                    "initial_layer_print_height": "0.1",   # owner: 0.1 mm first layer
                    "ironing_type": "topmost",   # owner: glossy top face so the matte engraved text shows on granite
                    # owner: flat rim underside on support; the support stands on the coin shelf, not the plate
-                   "enable_support": "1", "support_on_build_plate_only": "0"}
+                   "enable_support": "1", "support_on_build_plate_only": "0",
+                   "support_remove_small_overhang": "0"}   # the 1.4-2.6 mm rims count as small and lose their support
 OWNER_COLOUR = ["#A6A9AA"]
 
 
