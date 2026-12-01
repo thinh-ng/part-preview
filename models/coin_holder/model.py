@@ -307,20 +307,24 @@ def _round_tips(plan, radius: float):
 
 
 def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
-    """Corner rounds at the mouth at height z: (towards the coin, towards the slit). RIM_CORNER on the rims and
-    TIP_ROUND at coin height, where the bump must survive it, ramping along the top rim's sloped underside. Beside
-    the slit the round stays under half the plastic between U and slit, or it would cut through the wall."""
+    """Corner rounds at the mouth at height z: (towards the coin, towards the slit). RIM_CORNER at the bed and on
+    the top rim, TIP_ROUND at coin height, where the bump must survive it; beside the slit, under half the 0.84 mm
+    wall. A step between them would leave the wall standing proud of the rim's rounded corner, so the round changes
+    gradually through the bottom rim and along the top rim's sloped underside."""
     floor, top, sh = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"], size["slope_h"]
-    if floor <= z <= top:
-        inner = c["rc"]
-        r = TIP_ROUND
-    elif top < z < top + sh:
-        inner = c["rc"] - (c["rc"] - c["rl"]) * (z - top) / sh
-        r = TIP_ROUND + (RIM_CORNER - TIP_ROUND) * (z - top) / sh
+    if z < floor:
+        f, inner = 1 - z / floor, c["rl"]
+    elif z <= top:
+        f, inner = 0.0, c["rc"]
+    elif z < top + sh:
+        f = (z - top) / sh
+        inner = c["rc"] - (c["rc"] - c["rl"]) * f
     else:
-        inner = c["rl"]
-        r = RIM_CORNER
-    return r, min(r, (c["ri"] - inner) / 2 - 0.02)
+        f, inner = 1.0, c["rl"]
+    wall = (c["ri"] - c["rc"]) / 2 - 0.02
+    r = TIP_ROUND + (RIM_CORNER - TIP_ROUND) * f
+    r_slit = min(wall + (RIM_CORNER - wall) * f, (c["ri"] - inner) / 2 - 0.02)
+    return r, r_slit
 
 
 def _round_mouths(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold:
@@ -333,13 +337,7 @@ def _round_mouths(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold
         windows.append(_to_cs(_placed(c, shp_box(-c["ro"] - 2, c["e"] - 4, c["ro"] + 2, c["e"] + 0.01))))
         bigs.append(_to_cs(_placed(c, shp_box(-c["ro"] - 5, c["e"] - 8, c["ro"] + 5, c["e"] + 5))))
     near = solid ^ mf.Manifold.batch_boolean([b.extrude(t + 2).translate([0, 0, -1]) for b in bigs], mf.OpType.Add)
-    # one slab per layer where the profile changes (bed chamfer and bottom nose, the slope and top rim rounding);
-    # one slab each over the flat bottom rim and the coin band, whose sections do not change with height
-    top = LIP_BOTTOM + size["slot"]
-    zs = {k * LAYER for k in range(round(LIP_BOTTOM / LAYER) + 1)}
-    zs |= {top + k * LAYER for k in range(round((t - top) / LAYER) + 1)}
-    zs |= {LIP_BOTTOM + c["raise_floor"] for c in cs}
-    zs = sorted({round(z, 6) for z in zs if 0 <= z <= t + 1e-6})
+    zs = size["cuts"]
     slabs = []
     for a, b in zip(zs, zs[1:]):
         section = near.slice((a + b) / 2)
@@ -362,20 +360,25 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     rim edge is chamfered then rounded across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
-    holes = _to_cs(unary_union([_placed(c, _u_2d(c["rl"], c["e"] + 1)) for c in cs]))
+    holes = [(c, _to_cs(_placed(c, _u_2d(c["rl"], c["e"] + 1)))) for c in cs]
+    all_holes = mf.CrossSection.batch_boolean([h for _, h in holes], mf.OpType.Add)
 
-    def plan(d_face: float, d_hole: float) -> mf.CrossSection:
+    def plan(d_face: float, z: float) -> mf.CrossSection:
         f = face.offset(-d_face, mf.JoinType.Round, circular_segments=32) if d_face > 1e-6 else face
-        h = holes.offset(d_hole, mf.JoinType.Round, circular_segments=32) if d_hole > 1e-6 else holes
-        return f - h
+        ds = [d_hole(z, LIP_BOTTOM + c["raise_floor"]) for c, _ in holes]
+        if max(ds) - min(ds) < 1e-9:   # most heights: one offset of all the openings together
+            return f - (all_holes.offset(ds[0], mf.JoinType.Round, circular_segments=32) if ds[0] > 1e-6 else all_holes)
+        out = [h.offset(d, mf.JoinType.Round, circular_segments=32) if d > 1e-6 else h for (_, h), d in zip(holes, ds)]
+        return f - mf.CrossSection.batch_boolean(out, mf.OpType.Add)
 
-    def nose(z: float) -> float:
-        """Bottom rim edge: 45° from the bed (a round there prints ragged), then a quarter round to LIP_BOTTOM."""
+    def nose(z: float, floor: float) -> float:
+        """Bottom rim edge: 45° from the bed (a round there prints ragged), then a quarter round into the floor the
+        coins sit on, which is higher in the cradles of thinner stacks."""
         r = LIP_BOTTOM / 2
         if z < r:
             return r - z
-        dz = z - r
-        return r - math.sqrt(max(r * r - dz * dz, 0.0)) if dz < r else 0.0
+        dz = z - (floor - r)
+        return r - math.sqrt(max(r * r - dz * dz, 0.0)) if 0 < dz < r else 0.0
 
     def d_face(z: float) -> float:
         if z < BED_CHAMFER:
@@ -390,14 +393,14 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     z_low = z_tan - RIM_FILLET * math.cos(tilt)                # fillet meets the slope
     r_top = t - z_tan
 
-    def d_hole(z: float) -> float:
+    def d_hole(z: float, floor: float) -> float:
         if z_low < z <= z_tan:
             top = RIM_FILLET - math.sqrt(max(RIM_FILLET ** 2 - (z_tan - z) ** 2, 0.0))
         elif z > z_tan:
             top = r_top - math.sqrt(max(r_top ** 2 - (z - z_tan) ** 2, 0.0))
         else:
             top = 0.0
-        return nose(z) + top
+        return nose(z, floor) + top
 
     steps = 8
     cuts = {0.0, t, BED_CHAMFER}
@@ -406,8 +409,15 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     cuts |= {LIP_BOTTOM / 2 - LIP_BOTTOM / 2 * math.cos(math.pi * k / steps) for k in range(steps + 1)}
     cuts |= {z_tan + r_top * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
     cuts |= {z_low + (z_tan - z_low) * k / steps for k in range(steps + 1)}
+    top = LIP_BOTTOM + size["slot"]
+    cuts |= {top + k * LAYER for k in range(round(size["slope_h"] / LAYER) + 1)}   # the slope's layers
+    for c in cs:
+        floor = LIP_BOTTOM + c["raise_floor"]
+        cuts |= {floor - LIP_BOTTOM / 2 * (1 - math.sin(math.pi / 2 * k / steps)) for k in range(steps + 1)}
     cuts = sorted({round(z, 6) for z in cuts if 0 <= z <= t})   # near-equal cuts would leave hairline gaps
-    slabs = [plan(d_face((a + b) / 2), d_hole((a + b) / 2)).extrude(b - a).translate([0, 0, a])
+    # every stepped surface shares these heights, so pieces built separately meet with no ledge between them
+    size["cuts"] = cuts
+    slabs = [plan(d_face((a + b) / 2), (a + b) / 2).extrude(b - a).translate([0, 0, a])
              for a, b in zip(cuts, cuts[1:]) if b - a > 1e-4]
     return _checked(mf.Manifold.batch_boolean(slabs, mf.OpType.Add))
 
@@ -419,11 +429,15 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     coin = (mf.Manifold.cylinder(top - floor, rc, rc, SEG)
             + mf.Manifold.cube([2 * rc, reach, top - floor]).translate([-rc, 0, 0])).translate([0, 0, floor])
     sh = size["slope_h"]
-    slope = mf.Manifold.cylinder(sh, rc, rl, SEG) + mf.Manifold.hull_points(np.array(
-        [(x, y, 0.0) for x in (-rc, rc) for y in (0, reach)] + [(x, y, sh) for x in (-rl, rl) for y in (0, reach)]))
+    slope = []
+    for a, b in zip(size["cuts"], size["cuts"][1:]):
+        if a >= top - 1e-6 and b <= top + sh + 1e-6:   # cuts are rounded to 6 decimals
+            r = rc - (rc - rl) * ((a + b) / 2 - top) / sh
+            slope.append(_to_cs(_u_2d(r, reach)).extrude(b - a).translate([0, 0, a]))
     lip = (mf.Manifold.cylinder(size["thick"] + 2, rl, rl, SEG)
            + mf.Manifold.cube([2 * rl, reach, size["thick"] + 2]).translate([-rl, 0, 0])).translate([0, 0, -1])
-    return _placed_solid(c, coin + slope.translate([0, 0, top]) + lip)
+    out = coin + lip + mf.Manifold.batch_boolean(slope, mf.OpType.Add)
+    return _placed_solid(c, out)
 
 
 def _bumps_2d(c: dict):
