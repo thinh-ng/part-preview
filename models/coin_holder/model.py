@@ -40,7 +40,6 @@ PARAMS = [
 # --- fixed values (mm); every value names its source ---
 # coins, their sources and their layout: coin_countries.py
 LAYER = 0.10                    # owner: 0.1 mm layers for a fine finish
-LINE = 0.42                     # /printer process line_width
 LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): coin free in its cavity
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
@@ -301,10 +300,6 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
 
 
 # ---------- solids ----------
-
-def _round_tips(plan, radius: float):
-    return plan.buffer(-radius, quad_segs=12).buffer(radius, quad_segs=12)
-
 
 def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
     """Corner rounds at the mouth at height z: (towards the coin, towards the slit). RIM_CORNER at the bed and on
