@@ -28,8 +28,7 @@ SHOW = ["Holder with coins", "Holder only", "Holder, back face up", "Test cradle
 DEFAULTS = dict(
     country=0,       # Thailand
     overlap=0.7,     # owner: 1.0 was hard to pull out; 0.7 fits well
-    rim=2.4,         # owner: wide rim over the coin faces; 3.0 rode on the flexing wall and made the coin
-                     # hard to slide out, 2.4 gives the wall about 2/3 the stiffness
+    rim=3.0,         # widest rim over the coin faces; each cradle's rim is narrowed to TESTED_PUSH
     preload=0.1,     # owner: lower bump press
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
@@ -51,15 +50,17 @@ LAYER = 0.10                    # owner: 0.1 mm layers for a fine finish
 LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): coin free in its cavity
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
-STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
-LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
+STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
+LIP_BOTTOM = 8 * LAYER          # owner: as thin as possible; 0.8 mm floor ring under the stack
 RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
-RIM_FILLET = 1.0                # owner: the top of the rim's sloped underside looked sharp; blend it in
-TOP_SKIN = 14 * LAYER           # owner: rounder rim edge; rounded 1.4 mm down to where the slope starts
+RIM_FILLET = 0.6                # owner: the top of the rim's sloped underside looked sharp; blend it in
+TOP_SKIN = 10 * LAYER           # owner: as thin as possible; the top rim edge is rounded across it
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 BUMP_R = 1.0                    # owner: smaller bump than the 2 mm of the Japanese holder
 TIP_ROUND = BUMP_R / 2          # owner: the arm tips at the mouth were sharp; a round of BUMP_R would erase the bump
+TESTED_PUSH = 0.000924          # owner approved this push: _snap of the 10 baht test cradle as printed (rim 2.4,
+                                # 2 coins, 1.2 mm floor ring, 1.4 mm top rim, 0.4 mm stack margin, slope 1.1)
 RIM_PAST_BUMP = 0.5             # design choice: the rim edge reaches this far past the bump's tip, so the bump
                                 # never stands proud of the rim
 BACK_WEB = 5.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
@@ -136,7 +137,11 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
                 break
             ov = round(ov - 0.1, 2)
         out[k] = cradle
-    _match_rims(out, rim)
+    for _ in range(2):   # the slope's height follows the widest matched rim, and the push follows the slope
+        _match_rims(out, rim)
+        slope_h = _on_layer((RADIAL_CLEAR + max(c["rim"] for c in out.values())) / math.tan(math.radians(RIM_OVERHANG)))
+        for c in out.values():
+            c["slope_h"] = slope_h
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
@@ -218,17 +223,13 @@ def _snap(c: dict) -> float:
 
 
 def _match_rims(out: dict, rim: float) -> None:
-    """Narrows the rim of each smaller cradle until a coin takes the same push as in the largest one, whose rim the
-    owner tested: a smaller cradle has a shorter, stiffer wall. The rim still reaches RIM_PAST_BUMP past the bump.
+    """Sets each cradle's rim, up to `rim`, so a coin takes the push the owner approved on the test print: a smaller
+    cradle has a shorter, stiffer wall and gets a narrower rim. The rim still reaches RIM_PAST_BUMP past the bump.
     FEA of the four Thai cradles put their push within 8% of the 10 baht one."""
-    ref = max(out.values(), key=lambda c: c["r"])
-    target = _snap(ref)
     for c in out.values():
-        if c is ref:
-            continue
         lowest = c["overlap"] + RIM_PAST_BUMP
         options = [round(rim - 0.1 * i, 2) for i in range(int(round((rim - lowest) / 0.1)) + 1)]
-        best = min(options, key=lambda w: abs(_snap(dict(c, rl=c["r"] - w)) - target))
+        best = min(options, key=lambda w: abs(_snap(dict(c, rl=c["r"] - w)) - TESTED_PUSH))
         c.update(rim=best, rl=c["r"] - best)
 
 
