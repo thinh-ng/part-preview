@@ -35,7 +35,8 @@ FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unkn
 # Owner preference "strength where it matters": 4 walls make the flexing walls solid wall lines;
 # arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
 PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1",
-                   "initial_layer_print_height": "0.1"}   # owner: 0.1 mm first layer; no support (rim at 70°)
+                   "initial_layer_print_height": "0.1",   # owner: 0.1 mm first layer; no support (rim at 70°)
+                   "ironing_type": "topmost"}   # owner: glossy top face so the matte engraved text shows on granite
 OWNER_COLOUR = ["#A6A9AA"]
 
 

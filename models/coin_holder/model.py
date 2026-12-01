@@ -72,7 +72,7 @@ TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable i
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
-LABEL_H = 4.0                   # /fdm-design text: 4 mm or taller
+LABEL_H = 6.0                   # owner: 4 mm numbers were hard to read on granite PETG
 MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavities, slits and edges
 STRAIN_TARGET = 2.5             # design target (%) for the hand formula; FEA put the real strain at ~0.7x it,
                                 # PETG Basic breaks at 9.5 % (strength-check materials.json petg_basic)
