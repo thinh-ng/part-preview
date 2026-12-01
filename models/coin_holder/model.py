@@ -60,6 +60,8 @@ SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 m
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 BUMP_R = 1.0                    # owner: smaller bump than the 2 mm of the Japanese holder
 TIP_ROUND = BUMP_R / 2          # owner: the arm tips at the mouth were sharp; a round of BUMP_R would erase the bump
+RIM_PAST_BUMP = 0.5             # design choice: the rim edge reaches this far past the bump's tip, so the bump
+                                # never stands proud of the rim
 BACK_WEB = 5.0                  # design choice: plastic kept between the two slit ends at the back of a cradle
 BUMP_EDGE = 0.0                 # owner: the bump sat back from the rim end at the mouth; run it out to the edge
 BUMP_FUSE = 1.0                 # owner: blend the bump into the wall behind it with this round, no inside corner
@@ -127,11 +129,12 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
-                          overlap=ov, stack_slot=slot, slope_h=slope_h)
+                          overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim)
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
         out[k] = cradle
+    _match_rims(out, rim)
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
@@ -185,8 +188,8 @@ def _rim_hole_2d(c: dict):
     return _u_2d(c["rl"], c["e"] + 1)
 
 
-def _arm_strain(c: dict) -> float:
-    """Root strain (%) of one wall bent in the layer plane by the bump; the lips ride on the wall and stiffen it."""
+def _wall_section(c: dict) -> tuple[float, float]:
+    """Neutral axis and second moment of the flexing wall's section with the rims riding on it, from the centre."""
     hb = LIP_BOTTOM + c["raise_floor"]
     rows = [  # (inner edge, outer edge, height) across the wall, measured from the cradle centre
         (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
@@ -196,8 +199,34 @@ def _arm_strain(c: dict) -> float:
     ]
     area = sum((b - a) * h for a, b, h in rows)
     na = sum((b - a) * h * (a + b) / 2 for a, b, h in rows) / area
+    second = sum(h * (b - a) ** 3 / 12 + (b - a) * h * ((a + b) / 2 - na) ** 2 for a, b, h in rows)
+    return na, second
+
+
+def _arm_strain(c: dict) -> float:
+    """Root strain (%) of one wall bent in the layer plane by the bump; the lips ride on the wall and stiffen it."""
+    na, _ = _wall_section(c)
     fibre = max(na - c["rl"], c["ri"] - na)
     return 3 * c["overlap"] * fibre / c["arm_len"] ** 2 * 100
+
+
+def _snap(c: dict) -> float:
+    """Push to slide a coin past the bumps, relative: wall stiffness (I / length³) times the overlap."""
+    return _wall_section(c)[1] / c["arm_len"] ** 3 * c["overlap"]
+
+
+def _match_rims(out: dict, rim: float) -> None:
+    """Narrows the rim of each smaller cradle until a coin takes the same push as in the largest one, whose rim the
+    owner tested: a smaller cradle has a shorter, stiffer wall. The rim still reaches RIM_PAST_BUMP past the bump."""
+    ref = max(out.values(), key=lambda c: c["r"])
+    target = _snap(ref)
+    for c in out.values():
+        if c is ref:
+            continue
+        lowest = c["overlap"] + RIM_PAST_BUMP
+        options = [round(rim - 0.1 * i, 2) for i in range(int(round((rim - lowest) / 0.1)) + 1)]
+        best = min(options, key=lambda w: abs(_snap(dict(c, rl=c["r"] - w)) - target))
+        c.update(rim=best, rl=c["r"] - best)
 
 
 # ---------- 2D helpers ----------
@@ -329,9 +358,12 @@ def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
         inner = c["rc"] - (c["rc"] - c["rl"]) * f   # the slope's edge, as _cavity cuts it
     else:
         f, inner = 1.0, c["rl"]
+    # the rim edge's own rounding (bed chamfer, the round into the floor, the top edge) narrows the plastic further
+    t = size["thick"]
+    inset = LIP_BOTTOM / 2 if z < floor else (z - (t - TOP_SKIN) if z > t - TOP_SKIN else 0.0)
     wall = (c["ri"] - c["rc"]) / 2 - 0.02
     r = TIP_ROUND + (RIM_CORNER - TIP_ROUND) * f
-    r_slit = min(wall + (RIM_CORNER - wall) * f, (c["ri"] - inner) / 2 - 0.02)
+    r_slit = min(wall + (RIM_CORNER - wall) * f, 0.4 * (c["ri"] - inner - inset))   # 0.5 erased thin layers
     return r, r_slit
 
 
@@ -687,7 +719,7 @@ def stats(p):
         flag = "ok" if strain <= STRAIN_TARGET else f"over {STRAIN_TARGET}% target"
         out[f"{c['key']} {country(p)['unit']} x{c['n']}"] = (f"stack {c['stack']:.1f} mm, floor +{c['raise_floor']:.2f}, "
                                              f"overlap {c['overlap']:.1f} mm, gap between bumps {2 * c['mouth']:.2f} mm, "
-                                             f"wall strain {strain:.2f}% ({flag})")
+                                             f"rim {c['rim']:.1f} mm, wall strain {strain:.2f}% ({flag})")
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     out["bump press"] = f"{float(p['preload']):.2f} mm on a seated coin, pushing it into the U"
     test = max(cradles(dict(p, test_n=TEST_COINS))[0], key=lambda k: k["r"])
