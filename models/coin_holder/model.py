@@ -46,7 +46,8 @@ HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.40              # design choice: stack height margin over the owner's stack measurement
 LIP_BOTTOM = 12 * LAYER         # design choice: 1.2 mm floor ring under the stack
-TOP_RIM = 12 * LAYER            # owner: flat top rim like the bottom one, printed on support
+RIM_OVERHANG = 70.0             # owner's overhang test: clean up to 70° from vertical, no support
+TOP_SKIN = 7 * LAYER            # design choice: 0.7 mm flat top above the rim's sloped underside
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 TIP_ROUND = 1.0                 # owner: the arm tips at the mouth were sharp; round them
 BUMP_R = 2.0                    # design choice: radius of the bump at each wall end (owner's Japanese holder)
@@ -96,6 +97,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
+    slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(math.radians(RIM_OVERHANG)))   # top rim underside
     out = {}
     for k, c in COINS.items():
         r = c["d"] / 2
@@ -115,7 +117,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
-                          overlap=ov, stack_slot=slot)
+                          overlap=ov, stack_slot=slot, slope_h=slope_h)
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
@@ -124,13 +126,13 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
-    thick = _on_layer(LIP_BOTTOM + slot + TOP_RIM)
+    thick = _on_layer(LIP_BOTTOM + slot + slope_h + TOP_SKIN)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):
             c = out[k]
             c.update(side=side, sign=sign, x=(i - 0.5) * pitch, y=sign * (width / 2 - c["e"]))
     return [out[k] for k in TOP_SIDE + BOTTOM_SIDE], dict(
-        length=length, width=width, thick=thick, slot=slot, pitch=pitch)
+        length=length, width=width, thick=thick, slot=slot, pitch=pitch, slope_h=slope_h)
 
 
 def _placed(c: dict, geom):
@@ -171,7 +173,8 @@ def _arm_strain(c: dict) -> float:
     rows = [  # (inner edge, outer edge, height) across the wall, measured from the cradle centre
         (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
         (c["rl"], c["ri"], hb),
-        (c["rl"], c["ri"], TOP_RIM),
+        ((c["rc"] + c["rl"]) / 2, c["ri"], c["slope_h"]),
+        (c["rl"], c["ri"], TOP_SKIN),
     ]
     area = sum((b - a) * h for a, b, h in rows)
     na = sum((b - a) * h * (a + b) / 2 for a, b, h in rows) / area
@@ -345,9 +348,12 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     rc, rl, reach = c["rc"], c["rl"], c["e"] + 1
     coin = (mf.Manifold.cylinder(top - floor, rc, rc, SEG)
             + mf.Manifold.cube([2 * rc, reach, top - floor]).translate([-rc, 0, 0])).translate([0, 0, floor])
+    sh = size["slope_h"]
+    slope = mf.Manifold.cylinder(sh, rc, rl, SEG) + mf.Manifold.hull_points(np.array(
+        [(x, y, 0.0) for x in (-rc, rc) for y in (0, reach)] + [(x, y, sh) for x in (-rl, rl) for y in (0, reach)]))
     lip = (mf.Manifold.cylinder(size["thick"] + 2, rl, rl, SEG)
            + mf.Manifold.cube([2 * rl, reach, size["thick"] + 2]).translate([-rl, 0, 0])).translate([0, 0, -1])
-    return _placed_solid(c, coin + lip)
+    return _placed_solid(c, coin + slope.translate([0, 0, top]) + lip)
 
 
 def _bumps_2d(c: dict):

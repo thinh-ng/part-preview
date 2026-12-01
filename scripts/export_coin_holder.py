@@ -34,12 +34,7 @@ FILAMENT = "Generic PETG @BBL X2D 0.4 nozzle"   # owner: gray granite PETG, unkn
 # Owner preference "strength where it matters": 4 walls make the flexing walls solid wall lines;
 # arachne fills the narrow strips between slit and cavity without gaps. Owner: 0.1 mm layers, the model's layer grid.
 PRINT_OVERRIDES = {"wall_loops": "4", "wall_generator": "arachne", "layer_height": "0.1",
-                   # owner: flat top rim printed on support; the bed-side text recesses are bridges, kept bare
-                   "enable_support": "1", "bridge_no_support": "1",
-                   "initial_layer_print_height": "0.1",   # owner: 0.1 mm first layer
-                   # PETG support at 0.12 mm tore the rim's underside: a wider gap and a concentric contact
-                   # layer peel easier (Bambu wiki: a larger top Z distance eases removal)
-                   "support_top_z_distance": "0.2", "support_interface_pattern": "concentric"}
+                   "initial_layer_print_height": "0.1"}   # owner: 0.1 mm first layer; no support (rim at 70°)
 OWNER_COLOUR = ["#A6A9AA"]
 
 
