@@ -54,6 +54,37 @@ its plate plus that offset.
   selected in Bambu Studio when the file is opened.
 - Some filament lists have one entry per nozzle variant (`filament_extruder_variant`); Bambu Studio
   fills them itself and they differ in length from the preset files.
+- On load, Bambu Studio keeps a project value only when its key is listed in
+  `different_settings_to_system`; every other key is reset to the named preset. A value set in
+  `project_settings.config` without being listed there is lost.
+
+## Several filaments
+
+With `n` filaments, as Bambu Studio 02.08 writes them for the X2D (two nozzles, six nozzle
+variants):
+
+```
+Setting                                     Entries
+------------------------------------------  ----------------------------------------------------
+filament_settings_id, filament_ids,         one per filament
+filament_colour, filament_map, other
+per-filament settings
+per-variant filament settings               six per filament, in the order of
+(filament_extruder_variant, temperatures,   filament_extruder_variant: Direct Drive Standard,
+flow, retraction ...)                       High Flow, E3D High Flow, then the same three for Bowden
+filament_self_index                         the filament's number, six times per filament
+flush_volumes_matrix                        an n × n table per nozzle: 2 × n² entries
+flush_volumes_vector                        2 × n
+different_settings_to_system                n + 2: process, one per filament, printer
+```
+
+- `filament_map` gives each filament's nozzle (`1` direct drive, `2` Bowden); set
+  `filament_map_mode` to `Manual` to keep it.
+- `filament_ids` come from each preset's `filament_id`; a template's ids survive a preset reset
+  under their own key.
+- `support_filament` and `support_interface_filament` take the filament's number (`0` is the
+  object's filament) and must be listed in `different_settings_to_system`.
+- `scripts/export_coin_holder.py` writes a part filament plus a support filament this way.
 
 ## Previews
 
