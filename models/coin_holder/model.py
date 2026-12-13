@@ -23,8 +23,8 @@ NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
-LABELS = ["Under each coin (now)", "Moved out, back text 8.6 mm", "Moved out, back text kept 9.6 mm"]
-# owner: this part needs no customisation, so the preview shows no sliders; the values live here
+LABELS = ["Under each coin", "Moved out"]
+# owner: the only choice in the preview is the country; the other values live here
 DEFAULTS = dict(
     country=0,       # Thailand
     overlap=0.7,     # owner: 1.0 was hard to pull out; 0.7 fits well
@@ -33,16 +33,23 @@ DEFAULTS = dict(
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
-    front=1,         # Animal
-    back=6,          # Native name, large
-    labels=0,        # under each coin
 )
-# owner: the middle between facing cradles is too wide; this drop-down shows the label placements that narrow it
-PARAMS = [dict(key="labels", label="Coin labels", min=0, max=len(LABELS) - 1, step=1, default=0, options=LABELS)]
+# per country, used unless the values name them
+STYLE = {
+    "Thailand": dict(front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
+                     labels=LABELS.index("Under each coin")),
+    # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
+    # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
+    # labels moved out
+    "Taiwan": dict(front=FRONT.index("Native name, large"), back=BACK.index("None"),
+                   labels=LABELS.index("Moved out")),
+}
+PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
 
 def _values(p: dict) -> dict:
-    return {**DEFAULTS, **p}
+    p = {**DEFAULTS, **p}
+    return {**STYLE[COUNTRY[int(p["country"])]], **p}
 
 
 # --- fixed values (mm); every value names its source ---
@@ -584,7 +591,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
         name, m = chosen
         s = _fit(m, front_region, 0, spine_y, FRONT_H)
         if s * m.size[1] < 6:
-            raise ValueError("no room for the front motif; set DEFAULTS front to None (0)")
+            raise ValueError("no room for the front motif; set the country's STYLE front to None (0)")
         front_rings += m.placed(s, 0, spine_y)
         info["front motif"] = f"{name}, {s * m.size[0]:.1f} x {s * m.size[1]:.1f} mm"
     back_rings = []
@@ -593,7 +600,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
         name, m = chosen
         s = _fit(m, region, 0, spine_y, BACK_H)
         if s * m.size[1] < 4:
-            raise ValueError("no room for the back motif; set another DEFAULTS back")
+            raise ValueError("no room for the back motif; set another STYLE back")
         back_rings = m.placed(s, 0, spine_y, mirror_y=True)
         info["back motif"] = f"{name}, {s * m.size[0]:.1f} x {s * m.size[1]:.1f} mm"
         info["back size"] = (s * m.size[0], s * m.size[1])
@@ -623,11 +630,10 @@ def layout(p: dict) -> tuple[list[dict], dict]:
         if not labels_fit:
             continue
         size["label_shift"] = shift
-        min_h = BACK_H - 0.05 if int(p["labels"]) == 2 else BACK_MIN_H
-        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), BACK_H) * chosen[1].size[1] >= min_h:
+        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), BACK_H) * chosen[1].size[1] >= BACK_MIN_H:
             return cs, size
     if labels_fit:
-        raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; set another DEFAULTS back")
+        raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; set another STYLE back")
     raise ValueError("the slits leave no room for the labels; lower DEFAULTS arm_len")
 
 
