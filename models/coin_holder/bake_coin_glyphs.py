@@ -15,8 +15,8 @@ FONT = "C:/Windows/Fonts/LeelaUIb.ttf"   # Leelawadee UI Bold: Latin, Thai, ฿ 
 SIZE = 10.0
 
 out = {}
-for s in strings():
-    path = TextPath((0, 0), s, size=SIZE, prop=FontProperties(fname=FONT))
+for s, font in strings():
+    path = TextPath((0, 0), s, size=SIZE, prop=FontProperties(fname=font or FONT))
     out[s] = [[[round(x, 4), round(y, 4)] for x, y in ring]
               for ring in path.to_polygons(closed_only=True) if len(ring) > 2]
 target = pathlib.Path(__file__).with_name("coin_glyphs.json")

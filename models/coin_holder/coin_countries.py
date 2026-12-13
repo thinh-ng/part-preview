@@ -19,6 +19,20 @@ COUNTRIES = {
         },
         top=["10", "5"], bottom=["2", "1"],
     ),
+    "Taiwan": dict(
+        unit="NT$", sign="元", name="TAIWAN", native="臺灣",
+        animal="Formosan black bear", landmark="Taipei 101",
+        font="C:/Windows/Fonts/msjhbd.ttc",   # Microsoft JhengHei Bold: Latin and traditional Chinese
+        coins={
+            # diameter: Central Bank of the ROC (cbc.gov.tw), NT$50 Numista 19429; thickness: Numista / Colnect /
+            # ucoin, the CBC lists none (not measured); count: design choice, every stack 9.0-9.6 mm
+            "50": dict(d=28.00, t=2.40, n=4, colour=BRASS),    # Numista, Colnect
+            "10": dict(d=26.00, t=1.87, n=5, colour=SILVER),   # Numista 10247; another variant 1.63, the thicker kept
+            "5": dict(d=22.00, t=1.50, n=6, colour=SILVER),    # ucoin
+            "1": dict(d=20.00, t=1.57, n=6, colour=BRASS),     # Colnect
+        },
+        top=["50", "10"], bottom=["5", "1"],
+    ),
 }
 
 
@@ -26,9 +40,9 @@ def label(country: dict, key: str) -> str:
     return f"{key}{country['sign']}"
 
 
-def strings() -> list[str]:
-    """Every text the holder cuts, for the glyph baker."""
+def strings() -> list[tuple[str, str | None]]:
+    """Every text the holder cuts, with the country's font (None: the baker's default), for the glyph baker."""
     out = []
     for c in COUNTRIES.values():
-        out += [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]
+        out += [(s, c.get("font")) for s in [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]]
     return out

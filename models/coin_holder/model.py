@@ -21,7 +21,7 @@ from coin_countries import COUNTRIES, label
 
 NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
-FRONT = ["None", "Animal", "Landmark", "Currency sign"]
+FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
 # owner: this part needs no customisation, so the preview shows no sliders; the values live here
 DEFAULTS = dict(
@@ -323,7 +323,35 @@ def _temple() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-DRAWINGS = {"Elephant": _elephant, "Temple roof": _temple}
+def _bear() -> Mark:
+    """Formosan black bear walking, facing left, with its white V chest mark and eye at surface level."""
+    body = affinity.scale(Point(11.0, 7.4).buffer(1, quad_segs=32), 7.0, 4.2)
+    hump = Point(9.0, 9.6).buffer(3.2, quad_segs=24)
+    head = affinity.scale(Point(3.6, 9.6).buffer(1, quad_segs=24), 2.9, 2.6)
+    snout = LineString([(2.0, 9.0), (0.3, 8.6)]).buffer(1.1, cap_style="round", quad_segs=12)
+    ears = [Point(x, 12.0).buffer(0.9, quad_segs=12) for x in (3.0, 5.4)]
+    legs = [shp_box(x, 0.4, x + 2.6, 6.0).buffer(0.4, quad_segs=6) for x in (5.2, 8.2, 13.4, 16.0)]
+    tail = Point(18.2, 8.4).buffer(0.7, quad_segs=8)
+    silhouette = unary_union([body, hump, head, snout, *ears, *legs, tail])
+    chest_v = LineString([(4.2, 7.4), (5.6, 5.6), (7.0, 7.6)]).buffer(0.45, cap_style="round", join_style="round",
+                                                                      quad_segs=8)
+    eye = Point(3.2, 10.2).buffer(0.5, quad_segs=12)
+    return Mark(shape=silhouette.difference(chest_v).difference(eye))
+
+
+def _taipei_101() -> Mark:
+    """Taipei 101: podium, tapered base, eight flared sections, crown and spire, 10 x 30 units."""
+    parts = [shp_box(-5.0, 0.0, 5.0, 1.2),                                   # podium
+             Polygon([(-4.0, 1.2), (4.0, 1.2), (3.0, 7.0), (-3.0, 7.0)])]    # tapered base
+    for i in range(8):                       # each section widens upwards, a thin gap between them
+        y = 7.0 + 2.2 * i
+        parts.append(Polygon([(-3.0, y + 0.85), (3.0, y + 0.85), (3.8, y + 2.2), (-3.8, y + 2.2)]))
+    parts.append(Polygon([(-2.4, 24.6), (2.4, 24.6), (1.4, 26.6), (-1.4, 26.6)]))   # crown
+    parts.append(shp_box(-0.35, 26.6, 0.35, 30.0))                                 # spire
+    return Mark(shape=unary_union(parts))
+
+
+DRAWINGS = {"Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
 def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
