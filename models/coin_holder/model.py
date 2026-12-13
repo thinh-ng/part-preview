@@ -23,6 +23,7 @@ NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
+LABELS = ["Under each coin (now)", "Moved out, back text 8.6 mm", "Moved out, back text kept 9.6 mm"]
 # owner: this part needs no customisation, so the preview shows no sliders; the values live here
 DEFAULTS = dict(
     country=0,       # Thailand
@@ -34,8 +35,10 @@ DEFAULTS = dict(
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
     front=1,         # Animal
     back=6,          # Native name, large
+    labels=0,        # under each coin
 )
-PARAMS = []
+# owner: the middle between facing cradles is too wide; this drop-down shows the label placements that narrow it
+PARAMS = [dict(key="labels", label="Coin labels", min=0, max=len(LABELS) - 1, step=1, default=0, options=LABELS)]
 
 
 def _values(p: dict) -> dict:
@@ -542,13 +545,16 @@ def _spine_y(cs: list[dict]) -> float:
             max(c["y"] + c["rc"] for c in cs if c["side"] == "bottom")) / 2
 
 
-def _labels(cs: list[dict]) -> list[tuple[list[np.ndarray], object]]:
+def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
+    """Each coin's label in the middle, its top cradle's above its bottom cradle's, `shift` mm along the length
+    from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
         mark = Mark(_text_rings(c["label"], LABEL_H))
         scale = LABEL_H / mark.size[1]
+        x = c["x"] + shift * math.copysign(1.0, c["x"])
         y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
-        out.append((mark.placed(scale, c["x"], y), mark.hull(scale, c["x"], y)))
+        out.append((mark.placed(scale, x, y), mark.hull(scale, x, y)))
     return out
 
 
@@ -569,7 +575,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
              bare: bool = False) -> tuple[list, list, dict]:
     """Rings cut into the front and back faces, and the size each motif ended up."""
     region = _keep_out(cs, size)
-    labels = _labels(cs)
+    labels = _labels(cs, size["label_shift"])
     spine_y = _spine_y(cs)
     info, front_rings = {}, ([] if bare else [r for rings, _ in labels for r in rings])
     front_region = region.difference(unary_union([h.buffer(MOTIF_MARGIN) for _, h in labels]))
@@ -594,21 +600,31 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
     return front_rings, back_rings, info
 
 
-def _labels_fit(cs: list[dict], size: dict) -> bool:
+def _label_shift(cs: list[dict], size: dict, placement: int) -> float | None:
+    """Smallest shift towards the ends at which every label clears the cavities and slits; moved in, the labels
+    leave no room for the front motif."""
     region = _keep_out(cs, size)
-    return all(region.contains(hull) for _, hull in _labels(cs))
+    shifts = [0.0] if placement == 0 else [0.5 * i for i in range(41)]
+    for shift in shifts:
+        if all(region.contains(hull) for _, hull in _labels(cs, shift)):
+            return shift
+    return None
 
 
 def layout(p: dict) -> tuple[list[dict], dict]:
     """Narrowest plate whose labels clear every cavity and slit, with room for the back motif at BACK_MIN_H."""
     chosen = _motif(country(p), BACK[int(p["back"])])
     labels_fit = False
-    for step in range(40):
+    # a shifted label no longer sits where the facing cavities come closest, so the middle can go below 2 labels
+    for step in range(-8 if int(p["labels"]) else 0, 40):
         cs, size = cradles(p, extra=0.5 * step)
-        labels_fit = _labels_fit(cs, size)
+        shift = _label_shift(cs, size, int(p["labels"]))
+        labels_fit = shift is not None
         if not labels_fit:
             continue
-        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), BACK_H) * chosen[1].size[1] >= BACK_MIN_H:
+        size["label_shift"] = shift
+        min_h = BACK_H - 0.05 if int(p["labels"]) == 2 else BACK_MIN_H
+        if chosen is None or _fit(chosen[1], _keep_out(cs, size), 0, _spine_y(cs), BACK_H) * chosen[1].size[1] >= min_h:
             return cs, size
     if labels_fit:
         raise ValueError(f"no room for the back motif at {BACK_MIN_H} mm tall; set another DEFAULTS back")
