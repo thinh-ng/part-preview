@@ -23,7 +23,7 @@ server and opens the browser. Use `--port` or `PART_PREVIEW_PORT` for another po
 
 To serve other devices on the LAN, bind another address and allow each host name or IP the page
 will be opened under, for example
-`python server.py --host 0.0.0.0 --allow-host 192.168.0.7 --allow-host pi4 --allow-host pi4.local`.
+`python server.py --host 0.0.0.0 --allow-host 192.168.0.7 --allow-host <pc-name>`.
 
 To work on the page, run `npm run dev` in `web/` alongside `python server.py`. Vite serves the page
 on port 5173 with hot reload and forwards `/api` to the Python server.
@@ -63,10 +63,10 @@ previous model. Old `/?model=<id>` links are rewritten to that form.
 
 ## Run on the PC for the LAN
 
-The main copy runs on the PC: the Windows scheduled task `part-preview` starts it at logon with the
+The only copy runs on the PC: the Windows scheduled task `part-preview` starts it at logon with the
 `print3d` venv's `pythonw.exe` (no window), bound to `0.0.0.0` with the PC's host name and LAN and
 Tailscale addresses allowed. It serves `state/` in this checkout, so a model change is live on the
-next request with no deploy. A build here takes about a sixth of the time it takes on a Raspberry Pi 4.
+next request with no deploy.
 
 ```
 Start-ScheduledTask part-preview        # start now
@@ -80,17 +80,6 @@ from an elevated PowerShell:
 New-NetFirewallRule -DisplayName 'part-preview 8765' -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
 ```
 
-## The Pi copy
-
-A second copy runs on the Pi as the systemd unit `part-preview` in `~/part-preview`, at
-http://pi4.local:8765/, with its own `state/`. Update it from the repo root in Git Bash:
-
-```
-tar --exclude=__pycache__ -cf - models/<id> | ssh thinh@pi4 'tar -xf - -C ~/part-preview && sudo systemctl restart part-preview'
-```
-
-Add `web/dist` after a page build and `server.py` after a server change. Turn it off once the PC is
-reachable on the LAN: `ssh thinh@pi4 'sudo systemctl disable --now part-preview'`.
 
 ## Print files
 
