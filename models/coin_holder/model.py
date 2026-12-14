@@ -27,7 +27,6 @@ LABELS = ["Under each coin", "Moved out"]
 # owner: the only choice in the preview is the country; the other values live here
 DEFAULTS = dict(
     country=0,       # Thailand
-    overlap=0.7,     # owner: 1.0 was hard to pull out; 0.7 fits well
     preload=0.1,     # owner: lower bump press
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
@@ -39,7 +38,11 @@ STYLE = {
     # rim: widest rim over the coin faces, each cradle's narrowed to TESTED_PUSH; lip_bottom, top_skin: the bottom
     # and top rim thickness (owner: as thin as possible); raised_floor: thinner stacks sit on a raised floor so
     # every coin top is level
-    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1,
+    # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
+    # printed, so the overlap alone makes it tighter
+    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1, overlap=0.8,
+                     rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
+                     test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
                      labels=LABELS.index("Under each coin"), test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
@@ -47,7 +50,7 @@ STYLE = {
     # labels moved out
     # owner: top and bottom rims 0.8 mm and even, no raised floor. Rim widths copy the printed Thai cradle of the
     # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
-    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0,
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.7,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
