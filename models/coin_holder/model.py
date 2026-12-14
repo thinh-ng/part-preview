@@ -33,6 +33,7 @@ DEFAULTS = dict(
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
+    test_coin=0,     # test print: 0 the largest coin's cradle, 1 the smallest's
 )
 # per country, used unless the values name them
 STYLE = {
@@ -680,11 +681,14 @@ def _check_layout(cs: list[dict], size: dict) -> None:
             raise ValueError("stack taller than the slot")
 
 
-def _test_cradle(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold:
-    c = max(cs, key=lambda c: c["r"])
+def _tested(cs: list[dict], p: dict) -> dict:
+    return (min if int(p["test_coin"]) else max)(cs, key=lambda c: c["r"])
+
+
+def _test_cradle(solid: mf.Manifold, c: dict, size: dict) -> mf.Manifold:
     half = c["ro"] + 4
-    block = mf.Manifold.cube([2 * half, half + c["e"] + 2, size["thick"] + 2]).translate(
-        [c["x"] - half, c["y"] - half, -1])
+    y0 = c["y"] - half if c["sign"] > 0 else c["y"] - c["e"] - 2   # from behind the U out past the mouth
+    block = mf.Manifold.cube([2 * half, half + c["e"] + 2, size["thick"] + 2]).translate([c["x"] - half, y0, -1])
     return _checked(solid ^ block)
 
 
@@ -696,15 +700,15 @@ def test_overlaps(p: dict) -> list[float]:
 
 
 def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
-    """The largest-coin cradle with no engraving, in print orientation."""
+    """The largest (test_coin 0) or smallest (1) coin's cradle with no engraving, in print orientation."""
     p = _values(p)
     pieces = []
     for o in test_overlaps(p):
         q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
         solid, cs, size, _ = holder(q)
-        cradle = _test_cradle(solid, cs, size)
-        c = max(cs, key=lambda k: k["r"])
-        pieces.append((f"test cradle {c['overlap']:.1f}", cradle))   # owner: no engraving on the test piece
+        c = _tested(cs, p)
+        cradle = _test_cradle(solid, c, size)
+        pieces.append((f"test cradle {c['label']} {c['overlap']:.1f}", cradle))   # owner: no engraving on the test piece
     laid, x = [], 0.0
     for name, piece in pieces:
         lo, hi = piece.bounding_box()[:3], piece.bounding_box()[3:]
@@ -736,7 +740,7 @@ def stats(p):
                                              f"rim {c['rim']:.1f} mm, wall strain {strain:.2f}% ({flag})")
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     out["bump press"] = f"{float(p['preload']):.2f} mm on a seated coin, pushing it into the U"
-    test = max(cradles(dict(p, test_n=TEST_COINS))[0], key=lambda k: k["r"])
+    test = _tested(cradles(dict(p, test_n=TEST_COINS))[0], p)
     out["test cradle"] = f"{test['overlap']:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out

@@ -1,5 +1,5 @@
 """Export the coin holder as a Bambu Studio 3MF with one plate holding the holder, or with `tests`, one plate of
-test pieces (the largest-coin cradle).
+test pieces (the largest-coin cradle, or with test_coin=1 the smallest).
 
 Values come from the model's DEFAULTS and the country's STYLE (country=1 for Taiwan):
     python scripts/export_coin_holder.py [tests] [key=value ...]   (key=value overrides a DEFAULTS entry)
