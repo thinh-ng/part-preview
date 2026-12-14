@@ -1,7 +1,7 @@
 """Export the coin holder as a Bambu Studio 3MF with one plate holding the holder, or with `tests`, one plate of
-test pieces (the largest-coin cradle and the back text).
+test pieces (the largest-coin cradle).
 
-Values come from the model's DEFAULTS:
+Values come from the model's DEFAULTS and the country's STYLE (country=1 for Taiwan):
     python scripts/export_coin_holder.py [tests] [key=value ...]   (key=value overrides a DEFAULTS entry)
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
 """
@@ -356,7 +356,7 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
                                 '<Default Extension="config" ContentType="text/xml"/></Types>')
 
 land = model.country(values)["name"].lower()
-suffix = "".join(f"-{k}{v:g}" for k, v in sorted(OVERRIDES.items()))
+suffix = "".join(f"-{k}{v:g}" for k, v in sorted(OVERRIDES.items()) if k != "country")   # the country names the file
 OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{'-tests' if TESTS else ''}{suffix}.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
