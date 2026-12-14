@@ -35,7 +35,7 @@ DEFAULTS = dict(
 )
 # per country, used unless the values name them
 STYLE = {
-    # rims: rim width per coin, copied from the printed Thai holder (docs/coin-holder.md); without it each rim is
+    # rims: rim width per coin, copied from the printed Thai holder (README.md beside this file); without it each rim is
     # narrowed from rim towards TESTED_PUSH, which prints showed too stiff; lip_bottom, top_skin: the bottom
     # and top rim thickness (owner: as thin as possible); raised_floor: thinner stacks sit on a raised floor so
     # every coin top is level

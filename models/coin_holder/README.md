@@ -2,8 +2,8 @@
 
 The coin holder is one plate with a cradle per coin. Each cradle holds a stack of one coin and opens
 on one side; a coin slides in and out through that opening past two bumps that spring apart. A
-drop-down picks the country ([`STYLE`](../models/coin_holder/model.py)), and each country's coins come
-from [coin_countries.py](../models/coin_holder/coin_countries.py). The Thailand holder was printed and
+drop-down picks the country ([`STYLE`](model.py)), and each country's coins come
+from [coin_countries.py](coin_countries.py). The Thailand holder was printed and
 used first; Taiwan was built from it. The values below were settled by the owner's prints, and a
 change to them needs a new test print.
 
@@ -53,9 +53,9 @@ Coin diameter   Thai cradle (printed)   Rim     Used for
 20 mm           1 baht                  1.4 mm  NT$1
 ```
 
-The model can also size rims by formula ([`_match_rims`](../models/coin_holder/model.py)): it widens or
+The model can also size rims by formula ([`_match_rims`](model.py)): it widens or
 narrows each rim until a beam estimate of the push equals the push of the first approved 10 baht test
-([`TESTED_PUSH`](../models/coin_holder/model.py)). Prints showed that estimate is wrong when rim
+([`TESTED_PUSH`](model.py)). Prints showed that estimate is wrong when rim
 thickness or the raised floor changes. With 0.8 mm rims and no raised floor, the formula gave the NT$1
 cradle a 2.1 mm rim, and a coin was very hard to pull out. The Thai 1 baht cradle, the same 20 mm
 coin, has 1.4 mm and pulls out with one finger. Copying 1.4 mm made the NT$1 test right. The formula
@@ -64,7 +64,7 @@ is used only for a country whose STYLE entry gives no rim widths, and its result
 ## Test cradle
 
 Plate 1 of each print file holds one cradle cut from the holder, sized for two coins
-([`test_pieces`](../models/coin_holder/model.py)): the 10 baht for Thailand, the NT$1 for Taiwan, the
+([`test_pieces`](model.py)): the 10 baht for Thailand, the NT$1 for Taiwan, the
 coin whose fit is most at risk. Its slot fits two of the tested coin. A slot sized for another coin
 leaves the stack loose: an NT$1 test once had a slot for two NT$50, 1.9 mm too tall, and the coins
 tilted and jammed.
