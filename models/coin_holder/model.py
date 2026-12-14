@@ -87,6 +87,7 @@ TAB = 5.0                       # design choice: solid edge between neighbouring
 END = 6.0                       # design choice: solid end beyond the outer slits
 CORNER = 8.0                    # /fdm-design owner preference: outside corners 8 mm
 TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable in a pocket
+RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim edge (half its 1.0 mm) felt right
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
@@ -403,13 +404,19 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
 
 # ---------- solids ----------
 
+def _rim_fillet(skin: float) -> float:
+    """Round on the top rim edge's underside; the rest of the skin rounds the top. owner: the 0.8 mm rim's 0.4 mm top
+    round felt sharp, so the top keeps the 1.0 mm Thai rim's RIM_TOP_ROUND and the underside takes less."""
+    return max(min(skin / 2, skin - RIM_TOP_ROUND), 0.1)
+
+
 def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
     """Corner rounds at the mouth at height z: (towards the coin, towards the slit). RIM_CORNER at the bed and on
     the top rim, TIP_ROUND at coin height, where the bump must survive it; beside the slit, under half the 0.84 mm
     wall. A step between them would leave the wall standing proud of the rim's rounded corner, so the round changes
     gradually through the bottom rim and along the top rim's sloped underside."""
     lip, skin = size["lip_bottom"], size["top_skin"]
-    fillet = skin / 2   # rim edge rounded at the underside and at the top, half the top rim each
+    fillet = _rim_fillet(skin)
     floor, top = lip + c["raise_floor"], lip + size["slot"]
     sh = size["slope_h"] or fillet   # a flat rim blends over its rounded underside edge instead
     if z < floor:
@@ -462,7 +469,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     """Plate with a 45° bed chamfer and its outer top edge rounded TOP_ROUND. Round the U openings, the bottom
     rim edge is chamfered then rounded across its lip and the top rim's edge is rounded across its skin."""
     lip, skin = size["lip_bottom"], size["top_skin"]
-    fillet = skin / 2   # rim edge rounded at the underside and at the top, half the top rim each
+    fillet = _rim_fillet(skin)
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
     holes = [(c, _to_cs(_placed(c, _rim_hole_2d(c)))) for c in cs]
