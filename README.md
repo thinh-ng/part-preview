@@ -86,7 +86,8 @@ New-NetFirewallRule -DisplayName 'part-preview 8765' -Direction Inbound -Protoco
 `prints/<item>/` holds print files and is git-ignored. `scripts/export_<id>.py` writes a model's
 Bambu Studio project 3MF there from the PC server's saved slider values (another server's URL
 as the first argument); the format is in
-[docs/bambu-3mf.md](docs/bambu-3mf.md).
+[docs/bambu-3mf.md](docs/bambu-3mf.md). Why the coin holder's values are what they are, and what the
+prints showed, is in [docs/coin-holder.md](docs/coin-holder.md).
 
 ## API
 

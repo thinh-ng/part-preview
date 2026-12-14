@@ -1,0 +1,91 @@
+# Coin holder
+
+The coin holder is one plate with a cradle per coin. Each cradle holds a stack of one coin and opens
+on one side; a coin slides in and out through that opening past two bumps that spring apart. A
+drop-down picks the country ([`STYLE`](../models/coin_holder/model.py)), and each country's coins come
+from [coin_countries.py](../models/coin_holder/coin_countries.py). The Thailand holder was printed and
+used first; Taiwan was built from it. The values below were settled by the owner's prints, and a
+change to them needs a new test print.
+
+## How a coin is held
+
+Seen from above, each cradle is a U. Behind each side of the U a slit runs the full height of the
+holder, which leaves a thin flexing wall between the coin and the slit. At the open end each wall
+carries a bump, a rounded ridge as tall as the coin stack, that reaches in over the coin's edge. To
+pass, the coin pushes both bumps outward and the walls flex; they spring back once it is through.
+
+The rims are the plates over the top and bottom faces of the stack. They stop coins falling out up
+or down, and they are also part of the spring: they join the flexing wall along its whole length, so
+the wall cannot bend without bending them edge-on. A wider rim stiffens the snap much more than a
+thicker one, because the rim bends across its width.
+
+Two values set how hard a coin is to pull out:
+
+- the bump overlap, how far each bump reaches over the coin's edge
+- the rim width, how far the rim covers the coin face
+
+## Values settled by print
+
+```
+Value                      Now                    What the prints showed
+─────────────────────────  ─────────────────────  ─────────────────────────────────────────────────
+Bump overlap               0.8 mm                 1.0 hard to pull out; 0.7 on the Thai holder a bit
+                                                  loose; 0.7 on the NT$1 test right. 0.8 not yet
+                                                  printed on a full holder.
+Rim thickness, top/bottom  0.8 / 0.8 mm           0.5 too fragile; 0.8 on the NT$1 test right.
+Rim width                  per coin, see below    copied from the printed Thai holder
+Top rim edge round         0.5 mm on the top      0.4 (half of a 0.8 rim) felt sharp; 0.5 matches
+                                                  the Thai holder's 1.0 mm rim
+Raised floor               none                   the owner wanted top and bottom rims even
+Flexing wall               0.84 mm (2 lines)      unchanged since the first Thai print
+```
+
+## Rim width comes from the Thai print
+
+Each rim width is copied from the printed Thai cradle of the nearest coin size:
+
+```
+Coin diameter   Thai cradle (printed)   Rim     Used for
+──────────────  ──────────────────────  ──────  ─────────────────────
+26 mm           10 baht                 2.6 mm  NT$10, and NT$50 (28 mm, no Thai counterpart)
+24 mm           5 baht                  2.1 mm
+21.75 mm        2 baht                  1.8 mm  NT$5 (22 mm)
+20 mm           1 baht                  1.4 mm  NT$1
+```
+
+The model can also size rims by formula ([`_match_rims`](../models/coin_holder/model.py)): it widens or
+narrows each rim until a beam estimate of the push equals the push of the first approved 10 baht test
+([`TESTED_PUSH`](../models/coin_holder/model.py)). Prints showed that estimate is wrong when rim
+thickness or the raised floor changes. With 0.8 mm rims and no raised floor, the formula gave the NT$1
+cradle a 2.1 mm rim, and a coin was very hard to pull out. The Thai 1 baht cradle, the same 20 mm
+coin, has 1.4 mm and pulls out with one finger. Copying 1.4 mm made the NT$1 test right. The formula
+is used only for a country whose STYLE entry gives no rim widths, and its result needs a test print.
+
+## Test cradle
+
+Plate 1 of each print file holds one cradle cut from the holder, sized for two coins
+([`test_pieces`](../models/coin_holder/model.py)): the 10 baht for Thailand, the NT$1 for Taiwan, the
+coin whose fit is most at risk. Its slot fits two of the tested coin. A slot sized for another coin
+leaves the stack loose: an NT$1 test once had a slot for two NT$50, 1.9 mm too tall, and the coins
+tilted and jammed.
+
+The test prints without support. On the Taiwan test the top rim's underside slopes 80° from vertical
+so it prints over air; the holder keeps a flat underside and prints on support. The slope thickens the
+rim towards the wall, which makes the test slightly stiffer than the holder. The Thai test keeps the
+2.9 mm rim of the first approved 10 baht test.
+
+## Printing
+
+The holder prints in PETG on the first nozzle, with PLA support from the second under the flat rim
+undersides. PLA and PETG do not bond, so the support peels off by hand. A holder printed in PLA with
+PLA support fuses to it: one broke when the support was pulled off. A PLA holder needs PETG support.
+PLA and PETG are about equally stiff (2680 and 2780 MPa), so the snap feels the same in either.
+
+Bambu Studio does not reload a project when the file changes on disk. After a re-export, close the
+open project without saving and open the file again, or the old version is sliced.
+
+## Coin data
+
+Diameters are the central banks' figures. Taiwan's thicknesses come from coin catalogues, not
+calipers; they set the stack heights, which have about 0.4 mm of spare room. The owner measured an
+NT$5 at 22.5 to 23 mm against the 22.0 mm specification and chose 22.0.
