@@ -47,7 +47,7 @@ STYLE = {
     # labels moved out
     # owner: top and bottom rims halved and even, no raised floor, the snap push kept: the rims widen to make up
     # the stiffness they lose, so the rim cap is wider
-    "Taiwan": dict(rim=4.0, lip_bottom=0.5, top_skin=0.5, raised_floor=0,
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0,
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
