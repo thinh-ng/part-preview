@@ -49,7 +49,10 @@ STYLE = {
     "Taiwan": dict(rim=4.0, lip_bottom=0.5, top_skin=0.5, raised_floor=0,
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
-                   test_coin=1),   # owner: test print the smallest coin's cradle, the narrowest rim
+                   test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
+                   # owner: the test keeps the rim widths of the 1.0 / 0.8 mm rims and only thins them, to feel
+                   # what thinner rims alone do
+                   test_rims_from=dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1)),
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
@@ -155,7 +158,11 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             ov = round(ov - 0.1, 2)
         out[k] = cradle
     for _ in range(2):   # the slope's height follows the widest matched rim, and the push follows the slope
-        _match_rims(out, rim)
+        if "rims" in p:   # rim widths given, not matched
+            for c in out.values():
+                c.update(rim=p["rims"][c["key"]], rl=c["r"] - p["rims"][c["key"]])
+        else:
+            _match_rims(out, rim)
         slope_h = _on_layer((RADIAL_CLEAR + max(c["rim"] for c in out.values())) / math.tan(math.radians(RIM_OVERHANG)))
         for c in out.values():
             c["slope_h"] = slope_h
@@ -720,6 +727,8 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
     pieces = []
     for o in test_overlaps(p):
         q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
+        if "test_rims_from" in p:
+            q["rims"] = {c["key"]: c["rim"] for c in cradles(dict(q, **p["test_rims_from"]))[0]}
         solid, cs, size, _ = holder(q)
         c = _tested(cs, p)
         cradle = _test_cradle(solid, c, size)
