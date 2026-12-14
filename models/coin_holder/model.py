@@ -51,7 +51,7 @@ STYLE = {
     # labels moved out
     # owner: top and bottom rims 0.8 mm and even, no raised floor. Rim widths copy the printed Thai cradle of the
     # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
-    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.7,
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
