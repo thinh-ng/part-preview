@@ -285,8 +285,10 @@ for plate_index, (plate_name, parts) in enumerate(plates):
                     'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>')
         items.append((wrapper_id, mesh_id, path, cx + plate_index * PLATE_STRIDE, cy))
         label = escape(name, {'"': "&quot;"})
+        # owner: no support on the test cradle; the rim underside prints over air, so it tests the snap only
+        no_support = '<metadata key="enable_support" value="0"/>' if plate_name == "Test" else ''
         objects_cfg.append(f'<object id="{wrapper_id}"><metadata key="name" value="{label}"/>'
-                           '<metadata key="extruder" value="1"/>'
+                           f'<metadata key="extruder" value="1"/>{no_support}'
                            f'<part id="{mesh_id}" subtype="normal_part"><metadata key="name" value="{label}"/>'
                            '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>')
         instances.append(f'<model_instance><metadata key="object_id" value="{wrapper_id}"/>'
