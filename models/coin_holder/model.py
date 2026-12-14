@@ -32,6 +32,7 @@ DEFAULTS = dict(
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
+    rim_overhang=90.0,   # top rim underside from vertical; owner: flat, printed on PLA support from the second nozzle
 )
 # per country, used unless the values name them
 STYLE = {
@@ -52,7 +53,8 @@ STYLE = {
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    # owner: the test keeps the rim widths of the 1.0 / 0.8 mm rims and only thins them, to feel
                    # what thinner rims alone do
-                   test_rims_from=dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1)),
+                   test_rims_from=dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1),
+                   test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
@@ -69,7 +71,6 @@ LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): c
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
-RIM_OVERHANG = 90.0                # owner: flat rim underside, printed on PLA support from the second nozzle
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 BUMP_R = 1.0                    # owner: smaller bump than the 2 mm of the Japanese holder
@@ -125,13 +126,14 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     slit = max(SLIT_MIN, y_ov + 0.4)
     rim = float(p["rim"])                     # owner: wide rim over the coin faces, like the Japanese holder
     lip, skin = float(p["lip_bottom"]), float(p["top_skin"])
+    overhang = math.radians(float(p["rim_overhang"]))
     count = {k: c["n"] for k, c in COINS.items()}
     if "test_n" in p:   # the test piece holds fewer of the tested coin; the slot fits its stack, as in the holder
         tested = (min if int(p["test_coin"]) else max)(COINS, key=lambda k: COINS[k]["d"])
         count = {k: int(p["test_n"]) if k == tested else 0 for k in COINS}
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
-    slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(math.radians(RIM_OVERHANG)))   # top rim underside
+    slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(overhang))   # top rim underside
     out = {}
     for k, c in COINS.items():
         r = c["d"] / 2
@@ -163,7 +165,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
                 c.update(rim=p["rims"][c["key"]], rl=c["r"] - p["rims"][c["key"]])
         else:
             _match_rims(out, rim)
-        slope_h = _on_layer((RADIAL_CLEAR + max(c["rim"] for c in out.values())) / math.tan(math.radians(RIM_OVERHANG)))
+        slope_h = _on_layer((RADIAL_CLEAR + max(c["rim"] for c in out.values())) / math.tan(overhang))
         for c in out.values():
             c["slope_h"] = slope_h
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
@@ -177,7 +179,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             c.update(side=side, sign=sign, x=(i - 0.5) * pitch, y=sign * (width / 2 - c["e"]))
     return [out[k] for k in TOP_SIDE + BOTTOM_SIDE], dict(
         length=length, width=width, thick=thick, slot=slot, pitch=pitch, slope_h=slope_h,
-        lip_bottom=lip, top_skin=skin)
+        lip_bottom=lip, top_skin=skin, rim_overhang=float(p["rim_overhang"]))
 
 
 def _placed(c: dict, geom):
@@ -489,7 +491,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
         return TOP_ROUND - math.sqrt(max(TOP_ROUND ** 2 - dz * dz, 0.0)) if dz > 0 else 0.0
 
     # Top rim edge: a fillet tangent to the sloped underside and to the vertical edge, then a round to the top face.
-    tilt = math.radians(90 - RIM_OVERHANG)                     # slope angle from horizontal
+    tilt = math.radians(90 - size["rim_overhang"])             # slope angle from horizontal
     z_slope = t - skin                                     # where the underside meets the rim edge
     z_tan = z_slope + fillet * (1 / math.cos(tilt) - math.tan(tilt))   # fillet meets the vertical edge
     z_low = z_tan - fillet * math.cos(tilt)                # fillet meets the slope
@@ -729,6 +731,7 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
         q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
         if "test_rims_from" in p:
             q["rims"] = {c["key"]: c["rim"] for c in cradles(dict(q, **p["test_rims_from"]))[0]}
+        q.update(p.get("test_values", {}))
         solid, cs, size, _ = holder(q)
         c = _tested(cs, p)
         cradle = _test_cradle(solid, c, size)
