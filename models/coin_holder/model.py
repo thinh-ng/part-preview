@@ -122,7 +122,10 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     slit = max(SLIT_MIN, y_ov + 0.4)
     rim = float(p["rim"])                     # owner: wide rim over the coin faces, like the Japanese holder
     lip, skin = float(p["lip_bottom"]), float(p["top_skin"])
-    count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
+    count = {k: c["n"] for k, c in COINS.items()}
+    if "test_n" in p:   # the test piece holds fewer of the tested coin; the slot fits its stack, as in the holder
+        tested = (min if int(p["test_coin"]) else max)(COINS, key=lambda k: COINS[k]["d"])
+        count = {k: int(p["test_n"]) if k == tested else 0 for k in COINS}
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
     slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(math.radians(RIM_OVERHANG)))   # top rim underside
