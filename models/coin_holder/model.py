@@ -28,7 +28,6 @@ LABELS = ["Under each coin", "Moved out"]
 DEFAULTS = dict(
     country=0,       # Thailand
     overlap=0.7,     # owner: 1.0 was hard to pull out; 0.7 fits well
-    rim=3.0,         # widest rim over the coin faces; each cradle's rim is narrowed to TESTED_PUSH
     preload=0.1,     # owner: lower bump press
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
@@ -36,12 +35,19 @@ DEFAULTS = dict(
 )
 # per country, used unless the values name them
 STYLE = {
-    "Thailand": dict(front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
+    # rim: widest rim over the coin faces, each cradle's narrowed to TESTED_PUSH; lip_bottom, top_skin: the bottom
+    # and top rim thickness (owner: as thin as possible); raised_floor: thinner stacks sit on a raised floor so
+    # every coin top is level
+    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1,
+                     front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
                      labels=LABELS.index("Under each coin"), test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
-    "Taiwan": dict(front=FRONT.index("Native name, large"), back=BACK.index("None"),
+    # owner: top and bottom rims halved and even, no raised floor, the snap push kept: the rims widen to make up
+    # the stiffness they lose, so the rim cap is wider
+    "Taiwan": dict(rim=4.0, lip_bottom=0.5, top_skin=0.5, raised_floor=0,
+                   front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
                    test_coin=1),   # owner: test print the smallest coin's cradle, the narrowest rim
 }
@@ -60,10 +66,7 @@ LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): c
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
-LIP_BOTTOM = 8 * LAYER          # owner: as thin as possible; 0.8 mm floor ring under the stack
 RIM_OVERHANG = 90.0                # owner: flat rim underside, printed on PLA support from the second nozzle
-RIM_FILLET = 0.5                # rim edge rounded at the underside and at the top, half the 1.0 mm top rim each
-TOP_SKIN = 10 * LAYER           # owner: as thin as possible; the top rim edge is rounded across it
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
 BUMP_R = 1.0                    # owner: smaller bump than the 2 mm of the Japanese holder
@@ -118,6 +121,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         raise ValueError("the bump press must be smaller than the snap overlap")
     slit = max(SLIT_MIN, y_ov + 0.4)
     rim = float(p["rim"])                     # owner: wide rim over the coin faces, like the Japanese holder
+    lip, skin = float(p["lip_bottom"]), float(p["top_skin"])
     count = {k: int(p.get("test_n", c["n"])) for k, c in COINS.items()}   # test pieces hold fewer coins
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
@@ -130,7 +134,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         ro = ri + slit
         mid = (ri + ro) / 2
         max_sweep = math.pi / 2 - (BACK_WEB + slit) / 2 / mid   # the two slits stop BACK_WEB apart at the back
-        raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER
+        raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER if int(p["raised_floor"]) else 0.0
         ov = y_ov
         while True:   # smaller coins have less room for the wall; their grip drops until the wall bends safely
             bx = r - ov + BUMP_R                                  # bump centre, across the mouth
@@ -141,7 +145,8 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
-                          overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim)
+                          overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim,
+                          lip_bottom=lip, top_skin=skin)
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
@@ -155,13 +160,14 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
-    thick = _on_layer(LIP_BOTTOM + slot + slope_h + TOP_SKIN)
+    thick = _on_layer(lip + slot + slope_h + skin)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):
             c = out[k]
             c.update(side=side, sign=sign, x=(i - 0.5) * pitch, y=sign * (width / 2 - c["e"]))
     return [out[k] for k in TOP_SIDE + BOTTOM_SIDE], dict(
-        length=length, width=width, thick=thick, slot=slot, pitch=pitch, slope_h=slope_h)
+        length=length, width=width, thick=thick, slot=slot, pitch=pitch, slope_h=slope_h,
+        lip_bottom=lip, top_skin=skin)
 
 
 def _placed(c: dict, geom):
@@ -206,12 +212,12 @@ def _rim_hole_2d(c: dict):
 
 def _wall_section(c: dict) -> tuple[float, float]:
     """Neutral axis and second moment of the flexing wall's section with the rims riding on it, from the centre."""
-    hb = LIP_BOTTOM + c["raise_floor"]
+    hb = c["lip_bottom"] + c["raise_floor"]
     rows = [  # (inner edge, outer edge, height) across the wall, measured from the cradle centre
         (c["rc"], c["ri"], c["stack_slot"] - c["raise_floor"]),
         (c["rl"], c["ri"], hb),
         ((c["rc"] + c["rl"]) / 2, c["ri"], c["slope_h"]),
-        (c["rl"], c["ri"], TOP_SKIN),
+        (c["rl"], c["ri"], c["top_skin"]),
     ]
     area = sum((b - a) * h for a, b, h in rows)
     na = sum((b - a) * h * (a + b) / 2 for a, b, h in rows) / area
@@ -389,8 +395,10 @@ def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
     the top rim, TIP_ROUND at coin height, where the bump must survive it; beside the slit, under half the 0.84 mm
     wall. A step between them would leave the wall standing proud of the rim's rounded corner, so the round changes
     gradually through the bottom rim and along the top rim's sloped underside."""
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"]
-    sh = size["slope_h"] or RIM_FILLET   # a flat rim blends over its rounded underside edge instead
+    lip, skin = size["lip_bottom"], size["top_skin"]
+    fillet = skin / 2   # rim edge rounded at the underside and at the top, half the top rim each
+    floor, top = lip + c["raise_floor"], lip + size["slot"]
+    sh = size["slope_h"] or fillet   # a flat rim blends over its rounded underside edge instead
     if z < floor:
         f, inner = 1 - z / floor, c["rl"]
     elif z <= top:
@@ -402,7 +410,7 @@ def _mouth_round(c: dict, size: dict, z: float) -> tuple[float, float]:
         f, inner = 1.0, c["rl"]
     # the rim edge's own rounding (bed chamfer, the round into the floor, the top edge) narrows the plastic further
     t = size["thick"]
-    inset = LIP_BOTTOM / 2 if z < floor else (z - (t - TOP_SKIN) if z > t - TOP_SKIN else 0.0)
+    inset = lip / 2 if z < floor else (z - (t - skin) if z > t - skin else 0.0)
     wall = (c["ri"] - c["rc"]) / 2 - 0.02
     r = TIP_ROUND + (RIM_CORNER - TIP_ROUND) * f
     r_slit = min(wall + (RIM_CORNER - wall) * f, 0.4 * (c["ri"] - inner - inset))   # 0.5 erased thin layers
@@ -439,7 +447,9 @@ def _round_mouths(solid: mf.Manifold, cs: list[dict], size: dict) -> mf.Manifold
 
 def _body(cs: list[dict], size: dict) -> mf.Manifold:
     """Plate with a 45° bed chamfer and its outer top edge rounded TOP_ROUND. Round the U openings, the bottom
-    rim edge is chamfered then rounded across its LIP_BOTTOM and the top rim's edge is rounded across its TOP_SKIN."""
+    rim edge is chamfered then rounded across its lip and the top rim's edge is rounded across its skin."""
+    lip, skin = size["lip_bottom"], size["top_skin"]
+    fillet = skin / 2   # rim edge rounded at the underside and at the top, half the top rim each
     t = size["thick"]
     face = _to_cs(_rounded_rect(size["length"], size["width"], CORNER))
     holes = [(c, _to_cs(_placed(c, _rim_hole_2d(c)))) for c in cs]
@@ -447,7 +457,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
 
     def plan(d_face: float, z: float) -> mf.CrossSection:
         f = face.offset(-d_face, mf.JoinType.Round, circular_segments=32) if d_face > 1e-6 else face
-        ds = [d_hole(z, LIP_BOTTOM + c["raise_floor"]) for c, _ in holes]
+        ds = [d_hole(z, lip + c["raise_floor"]) for c, _ in holes]
         if max(ds) - min(ds) < 1e-9:   # most heights: one offset of all the openings together
             return f - (all_holes.offset(ds[0], mf.JoinType.Round, circular_segments=32) if ds[0] > 1e-6 else all_holes)
         out = [h.offset(d, mf.JoinType.Round, circular_segments=32) if d > 1e-6 else h for (_, h), d in zip(holes, ds)]
@@ -456,7 +466,7 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     def nose(z: float, floor: float) -> float:
         """Bottom rim edge: 45° from the bed (a round there prints ragged), then a quarter round into the floor the
         coins sit on, which is higher in the cradles of thinner stacks."""
-        r = LIP_BOTTOM / 2
+        r = lip / 2
         if z < r:
             return r - z
         dz = z - (floor - r)
@@ -470,14 +480,14 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
 
     # Top rim edge: a fillet tangent to the sloped underside and to the vertical edge, then a round to the top face.
     tilt = math.radians(90 - RIM_OVERHANG)                     # slope angle from horizontal
-    z_slope = t - TOP_SKIN                                     # where the underside meets the rim edge
-    z_tan = z_slope + RIM_FILLET * (1 / math.cos(tilt) - math.tan(tilt))   # fillet meets the vertical edge
-    z_low = z_tan - RIM_FILLET * math.cos(tilt)                # fillet meets the slope
+    z_slope = t - skin                                     # where the underside meets the rim edge
+    z_tan = z_slope + fillet * (1 / math.cos(tilt) - math.tan(tilt))   # fillet meets the vertical edge
+    z_low = z_tan - fillet * math.cos(tilt)                # fillet meets the slope
     r_top = t - z_tan
 
     def d_hole(z: float, floor: float) -> float:
         if z_low < z <= z_tan:
-            top = RIM_FILLET - math.sqrt(max(RIM_FILLET ** 2 - (z_tan - z) ** 2, 0.0))
+            top = fillet - math.sqrt(max(fillet ** 2 - (z_tan - z) ** 2, 0.0))
         elif z > z_tan:
             top = r_top - math.sqrt(max(r_top ** 2 - (z - z_tan) ** 2, 0.0))
         else:
@@ -488,14 +498,14 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
     cuts = {0.0, t, BED_CHAMFER}
     cuts |= {BED_CHAMFER * k / 6 for k in range(6)}
     cuts |= {t - TOP_ROUND + TOP_ROUND * math.sin(math.pi / 2 * k / steps) for k in range(steps)}
-    cuts |= {LIP_BOTTOM / 2 - LIP_BOTTOM / 2 * math.cos(math.pi * k / steps) for k in range(steps + 1)}
+    cuts |= {lip / 2 - lip / 2 * math.cos(math.pi * k / steps) for k in range(steps + 1)}
     cuts |= {z_tan + r_top * math.sin(math.pi / 2 * k / steps) for k in range(steps + 1)}
     cuts |= {z_low + (z_tan - z_low) * k / steps for k in range(steps + 1)}
-    top = LIP_BOTTOM + size["slot"]
+    top = lip + size["slot"]
     cuts |= {top + k * LAYER for k in range(round(size["slope_h"] / LAYER) + 1)}   # the slope's layers
     for c in cs:
-        floor = LIP_BOTTOM + c["raise_floor"]
-        cuts |= {floor - LIP_BOTTOM / 2 * (1 - math.sin(math.pi / 2 * k / steps)) for k in range(steps + 1)}
+        floor = lip + c["raise_floor"]
+        cuts |= {floor - lip / 2 * (1 - math.sin(math.pi / 2 * k / steps)) for k in range(steps + 1)}
     cuts = sorted({round(z, 6) for z in cuts if 0 <= z <= t})   # near-equal cuts would leave hairline gaps
     # every stepped surface shares these heights, so pieces built separately meet with no ledge between them
     size["cuts"] = cuts
@@ -505,8 +515,9 @@ def _body(cs: list[dict], size: dict) -> mf.Manifold:
 
 
 def _cavity(c: dict, size: dict) -> mf.Manifold:
-    floor = LIP_BOTTOM + c["raise_floor"]
-    top = LIP_BOTTOM + size["slot"]
+    lip = size["lip_bottom"]
+    floor = lip + c["raise_floor"]
+    top = lip + size["slot"]
     rc, rl, reach = c["rc"], c["rl"], c["e"] + 1
     coin = (mf.Manifold.cylinder(top - floor, rc, rc, SEG)
             + mf.Manifold.cube([2 * rc, reach, top - floor]).translate([-rc, 0, 0])).translate([0, 0, floor])
@@ -536,7 +547,8 @@ def _bumps_2d(c: dict):
 def _bumps(c: dict, size: dict) -> mf.Manifold:
     """The two bumps from the coin floor up into the top rim's sloped underside, so the bump runs into the rim with
     no ledge on top. The rim reaches RIM_PAST_BUMP past the bump, so the floor ring always carries it."""
-    floor, top = LIP_BOTTOM + c["raise_floor"], LIP_BOTTOM + size["slot"] + size["slope_h"]
+    lip = size["lip_bottom"]
+    floor, top = lip + c["raise_floor"], lip + size["slot"] + size["slope_h"]
     return _to_cs(_bumps_2d(c)).extrude(top - floor).translate([0, 0, floor])
 
 
