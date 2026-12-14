@@ -53,6 +53,8 @@ def stats(params):                  # optional, shown under the sliders
 - A `ValueError` raised by `build` is shown on the page as the error.
 - The model folder is put on `sys.path`, so `model.py` can import helper files next to it; give
   helpers names that other models will not reuse.
+- Each model's `README.md` is its design doc: why its values are what they are, and what the test
+  prints showed.
 
 A model is imported and built only when it is opened. When a file in its folder has changed since,
 it is imported again and a saved mesh older than that change is rebuilt, so the page never shows a
@@ -86,8 +88,7 @@ New-NetFirewallRule -DisplayName 'part-preview 8765' -Direction Inbound -Protoco
 `prints/<item>/` holds print files and is git-ignored. `scripts/export_<id>.py` writes a model's
 Bambu Studio project 3MF there from the PC server's saved slider values (another server's URL
 as the first argument); the format is in
-[docs/bambu-3mf.md](docs/bambu-3mf.md). Why the coin holder's values are what they are, and what the
-prints showed, is in [models/coin_holder/README.md](models/coin_holder/README.md).
+[docs/bambu-3mf.md](docs/bambu-3mf.md).
 
 ## API
 
