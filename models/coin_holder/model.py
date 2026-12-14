@@ -45,15 +45,13 @@ STYLE = {
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
-    # owner: top and bottom rims halved and even, no raised floor, the snap push kept: the rims widen to make up
-    # the stiffness they lose, so the rim cap is wider
+    # owner: top and bottom rims 0.8 mm and even, no raised floor. Rim widths copy the printed Thai cradle of the
+    # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
     "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0,
+                   rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
-                   # owner: the test keeps the rim widths of the 1.0 / 0.8 mm rims and only thins them, to feel
-                   # what thinner rims alone do
-                   test_rims_from=dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1),
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
