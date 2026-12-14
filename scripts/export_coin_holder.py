@@ -1,8 +1,8 @@
-"""Export the coin holder as a Bambu Studio 3MF with one plate holding the holder, or with `tests`, one plate of
-test pieces (the largest-coin cradle, or with test_coin=1 the smallest).
+"""Export one country's coin holder as a Bambu Studio 3MF: plate 1 the test cradle (the country's STYLE picks the
+largest or smallest coin), plate 2 the holder.
 
 Values come from the model's DEFAULTS and the country's STYLE (country=1 for Taiwan):
-    python scripts/export_coin_holder.py [tests] [key=value ...]   (key=value overrides a DEFAULTS entry)
+    python scripts/export_coin_holder.py [key=value ...]   (key=value overrides a DEFAULTS or STYLE entry)
 The file layout copies what Bambu Studio itself writes; see docs/bambu-3mf.md.
 """
 import json
@@ -23,7 +23,6 @@ sys.path.insert(0, str(HERE.parent / "models" / "coin_holder"))
 import model  # noqa: E402
 
 OVERRIDES = {k: float(v) for k, v in (a.split("=", 1) for a in sys.argv[1:] if "=" in a)}   # e.g. overlap=1.2
-TESTS = "tests" in sys.argv[1:]
 BED = 256.0
 PLATE_STRIDE = BED * 1.2
 OWNER_PROCESS = "0.10mm Fine X2D"             # owner's own preset, once saved in Bambu Studio
@@ -252,19 +251,17 @@ def render_png(meshes, size, colour, plate=False):
 
 
 values = {**model.DEFAULTS, **OVERRIDES}
-if TESTS:
-    laid = model.test_pieces(values)
-    lo = np.min([piece.bounding_box()[:3] for _, piece in laid], axis=0)
-    hi = np.max([piece.bounding_box()[3:] for _, piece in laid], axis=0)
-    parts = []
-    for name, piece in laid:
-        b = np.asarray(piece.bounding_box())
-        centre = (b[:2] + b[3:5]) / 2 - (lo[:2] + hi[:2]) / 2
-        parts.append((name, mesh_of(piece), BED / 2 + centre[0], BED / 2 + centre[1]))
-    plates = [("Test pieces", parts)]
-else:
-    holder_solid, _, _, _ = model.holder(values)
-    plates = [("Coin holder", [("coin holder", mesh_of(holder_solid), BED / 2, BED / 2)])]
+laid = model.test_pieces(values)
+lo = np.min([piece.bounding_box()[:3] for _, piece in laid], axis=0)
+hi = np.max([piece.bounding_box()[3:] for _, piece in laid], axis=0)
+tests = []
+for name, piece in laid:
+    b = np.asarray(piece.bounding_box())
+    centre = (b[:2] + b[3:5]) / 2 - (lo[:2] + hi[:2]) / 2
+    tests.append((name, mesh_of(piece), BED / 2 + centre[0], BED / 2 + centre[1]))
+holder_solid, _, _, _ = model.holder(values)
+holder = [("coin holder", mesh_of(holder_solid), BED / 2, BED / 2)]
+plates = [("Test", tests), ("Coin holder", holder)]   # owner: one file per country, test plate first
 for _, parts in plates:
     for name, mesh, cx, cy in parts:
         lo, hi = mesh.bounds[0][:2] + [cx, cy], mesh.bounds[1][:2] + [cx, cy]
@@ -336,7 +333,7 @@ for plate_index, (_, parts) in enumerate(plates):
     files[f"Metadata/plate_{plate_index + 1}.png"] = picture
     files[f"Metadata/plate_no_light_{plate_index + 1}.png"] = picture
     files[f"Metadata/plate_{plate_index + 1}_small.png"] = render_png(placed, 128, OWNER_COLOUR[0], plate=True)
-cover = [m.copy().apply_translation([cx, cy, 0]) for _, m, cx, cy in plates[0][1]]
+cover = [m.copy().apply_translation([cx, cy, 0]) for _, m, cx, cy in holder]
 for name, px in {"thumbnail_3mf.png": 512, "thumbnail_middle.png": 256, "thumbnail_small.png": 128}.items():
     files[f"Auxiliaries/.thumbnails/{name}"] = render_png(cover, px, OWNER_COLOUR[0])
 RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -357,7 +354,7 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
 
 land = model.country(values)["name"].lower()
 suffix = "".join(f"-{k}{v:g}" for k, v in sorted(OVERRIDES.items()) if k != "country")   # the country names the file
-OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{'-tests' if TESTS else ''}{suffix}.3mf"
+OUT = HERE.parent / "prints" / "coin-holder" / f"coin-holder-{land}{suffix}.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
     for name, data in files.items():

@@ -33,17 +33,17 @@ DEFAULTS = dict(
     arm=0.84,        # wall thickness, 2 lines
     arm_len=30.0,    # flexing wall length cap, bump to root
     weight=0.2,      # owner: back text widened 0.2 mm per side reads clearly
-    test_coin=0,     # test print: 0 the largest coin's cradle, 1 the smallest's
 )
 # per country, used unless the values name them
 STYLE = {
     "Thailand": dict(front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
-                     labels=LABELS.index("Under each coin")),
+                     labels=LABELS.index("Under each coin"), test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
     "Taiwan": dict(front=FRONT.index("Native name, large"), back=BACK.index("None"),
-                   labels=LABELS.index("Moved out")),
+                   labels=LABELS.index("Moved out"),
+                   test_coin=1),   # owner: test print the smallest coin's cradle, the narrowest rim
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
