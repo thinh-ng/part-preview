@@ -40,7 +40,8 @@ STYLE = {
     # every coin top is level
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
-    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=1.0, raised_floor=1, overlap=0.8,
+    # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
+    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
