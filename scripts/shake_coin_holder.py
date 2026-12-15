@@ -173,15 +173,17 @@ def trial(xml, c, size, coins, seed) -> bool:
 
 def watch(xml, c, size, coins, slow: float, seed: int = 0) -> None:
     """Plays shakes one after another in a window, `slow` times slower than real, until the window is closed.
-    Space pauses and resumes."""
+    Space pauses and resumes; R replays the current shake from the start."""
     import time as clock
     m = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(m)
-    paused = [False]
+    paused, replay = [False], [False]
 
     def on_key(key: int) -> None:
         if key == 32:   # space
             paused[0] = not paused[0]
+        elif key == 82:   # R
+            replay[0] = True
 
     with mujoco.viewer.launch_passive(m, data, key_callback=on_key) as viewer:
         viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 0.09, -35, 90
@@ -207,8 +209,11 @@ def watch(xml, c, size, coins, slow: float, seed: int = 0) -> None:
                     wait = sim_time * slow - (clock.perf_counter() - start)
                     if wait > 0:
                         clock.sleep(wait)
-                if not viewer.is_running() or (lost_at is not None and sim_time > lost_at + 1.5):
+                if replay[0] or not viewer.is_running() or (lost_at is not None and sim_time > lost_at + 1.5):
                     break
+            if replay[0]:
+                replay[0], paused[0] = False, False
+                continue
             if lost_at is None:
                 print(f"shake {seed}: held")
             seed += 1
