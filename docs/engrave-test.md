@@ -12,8 +12,9 @@ a dot is a hole, and a stroke ending in a point is a V groove. Each row steps on
 large, left to right. The row number is the count of square pits in the left margin; the chamfered
 corner is top left.
 
-Under the rows, each tile names how it was printed, 4 mm tall on the top face: PETG, 0.4 nozzle,
-0.1 mm layers, 4 walls, and IRONED or NO IRON. Each tile is 62 x 108 x 2.4 mm.
+Under the rows, each tile names how it was printed on the top face: PETG, 0.4 nozzle,
+0.1 mm layers, 4 walls, and IRONED or NO IRON, engraved 3 mm tall. Raised text would take the ironing:
+the topmost-surface ironing the coin holders use would iron the text tops and skip the test face.
 
 ```
 Row  Property                                   Values, left to right
