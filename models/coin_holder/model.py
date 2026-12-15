@@ -72,6 +72,13 @@ STYLE = {
                 labels=LABELS.index("Moved out"),
                 test_coin=1,    # the dime: smallest coin, untested size
                 test_values=dict(rim_overhang=80.0)),
+    # as Taiwan; rims from the printed Thai cradle of the nearest size. No panda drawing yet: 中国 in the middle
+    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.05, label_weight=0.2,
+                  rims={"1y": 1.8, "5j": 1.4, "1y2": 1.8, "1j": 1.4},
+                  front=FRONT.index("Native name, large"), back=BACK.index("None"),
+                  labels=LABELS.index("Moved out"),
+                  test_coin=1,    # the 1 jiao, smallest
+                  test_values=dict(rim_overhang=80.0)),
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 

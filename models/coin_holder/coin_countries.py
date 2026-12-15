@@ -46,6 +46,22 @@ COUNTRIES = {
         },
         top=["25", "5"], bottom=["1", "10"],
     ),
+    "China": dict(
+        unit="yuan", sign="元", name="CHINA", native="中国",
+        animal="Giant panda",
+        font="C:/Windows/Fonts/msyhbd.ttc",   # Microsoft YaHei Bold: Latin and simplified Chinese
+        coins={
+            # 2019 edition, the coins in circulation (PBOC announcement 2019 No. 4: the 1 yuan shrank to 22.25 mm);
+            # thickness and the jiao diameters: coin catalogues (Coin Brothers, Numista, Numisquare), not measured.
+            # owner: two cradles of 1 yuan, the coin most used, so the layout keeps two cradles a side. Labels in
+            # yuan: 角 is too dense to cut at 4 mm, 元 printed clean on the Taiwan holder
+            "1y": dict(d=22.25, t=1.84, n=5, colour=SILVER, label="1元"),
+            "5j": dict(d=20.50, t=1.70, n=5, colour=SILVER, label="0.5元"),
+            "1y2": dict(d=22.25, t=1.84, n=5, colour=SILVER, label="1元"),
+            "1j": dict(d=19.00, t=1.75, n=5, colour=SILVER, label="0.1元"),
+        },
+        top=["1y", "5j"], bottom=["1y2", "1j"],
+    ),
 }
 
 
@@ -55,7 +71,7 @@ SIGN_LETTER = {"฿": "B", "¢": "c"}
 
 
 def label(country: dict, key: str) -> str:
-    return f"{key}{country['sign']}"
+    return country["coins"][key].get("label", f"{key}{country['sign']}")
 
 
 def strings() -> list[tuple[str, str | None]]:
