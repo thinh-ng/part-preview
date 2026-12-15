@@ -50,6 +50,11 @@ walls, and ironed or not ironed. The label is not part of the test: 1.8 mm semib
 0.4 mm on a 0.4 mm strip, its top under the test face, so topmost-only ironing still irons the test face.
 Each tile is about 45 x 49 x 1.0 mm.
 
+`python scripts/export_engrave_test.py ironing` writes `engrave-test-ironing.3mf`: one ironed tile with
+the ironing inset at 0.5 mm (stock 0.21 mm, flow 10% unchanged), to compare with the stock ironed tile.
+The inset keeps the ironing pass that far from every edge, grooves included, so its extra plastic does not
+spill into narrow grooves.
+
 ## Not covered
 
 Raised text, text on side walls or the bed face, and colour changes are not on the tile; each needs its

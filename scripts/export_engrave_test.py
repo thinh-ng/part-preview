@@ -1,7 +1,8 @@
 """Export the engrave test as a Bambu Studio 3MF: two identical tiles on one plate, the left ironed and the
 right not. The tile is in engrave_tile.py; what each row tests is in docs/engrave-test.md.
 
-    python scripts/export_engrave_test.py
+    python scripts/export_engrave_test.py            ironed and not ironed
+    python scripts/export_engrave_test.py ironing    one ironed tile with a wider ironing inset
 """
 import json
 import os
@@ -176,13 +177,22 @@ def render_png(meshes, size, colour, plate=False):
         return path.read_bytes()
 
 
-SETTINGS = (f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, "   # owner: the tile names its filament
-            f"{PRINT_OVERRIDES['wall_loops']} walls, ")                       # and print settings
-ironed = mesh_of(engrave_tile.tile(SETTINGS + "ironed"))
-plain = mesh_of(engrave_tile.tile(SETTINGS + "not ironed"))
-width = ironed.extents[0]
-parts = [("ironed", ironed, BED / 2 - (width + GAP) / 2, BED / 2),
-         ("not ironed", plain, BED / 2 + (width + GAP) / 2, BED / 2)]
+# per tile: name, label, per-object settings. Stock ironing (fdm_process_common): flow 10%, inset 0.21 mm.
+SETS = {
+    "": [("ironed", "ironed", {}), ("not ironed", "not ironed", {"ironing_type": "no ironing"})],
+    # owner: one ironed tile against the default; inset keeps the ironing pass off every groove edge, where its
+    # extra plastic spilled into the coin holder's letters
+    "ironing": [("inset 0.5", "ironing inset 0.5 mm, flow 10%", {"ironing_inset": "0.5"})],
+}
+SET = sys.argv[1] if len(sys.argv) > 1 else ""
+PREFIX = f"PETG, {PRINT_OVERRIDES['layer_height']} layer, "   # owner: the tile names its filament and print settings
+if not SET:
+    PREFIX = f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, {PRINT_OVERRIDES['wall_loops']} walls, "
+tiles = [(name, mesh_of(engrave_tile.tile(PREFIX + text)), extra) for name, text, extra in SETS[SET]]
+width = max(mesh.extents[0] for _, mesh, _ in tiles)
+span = len(tiles) * width + (len(tiles) - 1) * GAP
+parts = [(name, mesh, BED / 2 - span / 2 + width / 2 + k * (width + GAP), BED / 2) for k, (name, mesh, _) in enumerate(tiles)]
+per_object = {name: extra for name, _, extra in tiles}
 for name, mesh, cx, cy in parts:
     lo, hi = mesh.bounds[0][:2] + [cx, cy], mesh.bounds[1][:2] + [cx, cy]
     assert lo.min() >= 10 and hi.max() <= BED - 10, f"{name} is closer than 10 mm to the plate edge"
@@ -201,9 +211,9 @@ for index, (name, mesh, cx, cy) in enumerate(parts):
                 'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>')
     items.append((wrapper_id, mesh_id, path, cx, cy))
     label = escape(f"engrave test, {name}", {'"': "&quot;"})
-    no_ironing = '<metadata key="ironing_type" value="no ironing"/>' if name == "not ironed" else ""
+    overrides = "".join(f'<metadata key="{k}" value="{v}"/>' for k, v in per_object[name].items())
     objects_cfg.append(f'<object id="{wrapper_id}"><metadata key="name" value="{label}"/>'
-                       f'<metadata key="extruder" value="1"/>{no_ironing}'
+                       f'<metadata key="extruder" value="1"/>{overrides}'
                        f'<part id="{mesh_id}" subtype="normal_part"><metadata key="name" value="{label}"/>'
                        '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>')
     instances.append(f'<model_instance><metadata key="object_id" value="{wrapper_id}"/>'
@@ -266,7 +276,7 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
                                 '<Default Extension="png" ContentType="image/png"/>'
                                 '<Default Extension="config" ContentType="text/xml"/></Types>')
 
-OUT = HERE.parent / "prints" / "engrave-test" / "engrave-test.3mf"
+OUT = HERE.parent / "prints" / "engrave-test" / f"engrave-test{'-' + SET if SET else ''}.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
     for name, data in files.items():
