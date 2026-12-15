@@ -20,8 +20,9 @@ ROW = 6.5
 LINE = 4.0                      # groove length
 FRAME = 1.0                     # groove width round ribs and islands, wide enough to print clean
 CORNER_CUT = 5.0                # chamfered corner top left: which way up the tile is
-BOTTOM_TEXT = 6.0               # bottom-face label height: big, so the bridged first layers read
-BOTTOM_DEPTH = 0.6
+LABEL_TEXT = 4.0                # label under the rows: the coin holder's label size
+LABEL_LINES = 3
+LABEL_BAND = LABEL_LINES * LABEL_TEXT * 1.6 + 1.0
 MARGIN = 9.0                    # left margin, holds the row marks
 
 FONTS = {"latin": "C:/Windows/Fonts/segoeuib.ttf", "thai": "C:/Windows/Fonts/LeelaUIb.ttf",
@@ -42,7 +43,7 @@ ROWS = [
     ("K", "sample text, 4 mm tall", "text", 4.0),
     ("L", "sample text, 5 mm tall", "text", 5.0),
 ]
-SIZE = (62.0, 2 * 5.0 + len(ROWS) * ROW)
+SIZE = (62.0, 2 * 5.0 + len(ROWS) * ROW + LABEL_BAND)
 
 
 def _row_y(i: int) -> float:
@@ -100,7 +101,7 @@ def _to_cs(geom) -> mf.CrossSection:
 
 
 def tile(label: str = "") -> mf.Manifold:
-    """The tile, with `label` cut into the bottom face, mirrored so it reads when the tile is turned over."""
+    """The tile, with `label` (up to LABEL_LINES lines) cut into the top face under the rows."""
     w, h = SIZE
     outline = Polygon([(-w / 2 + CORNER_CUT, h / 2), (w / 2, h / 2), (w / 2, -h / 2), (-w / 2, -h / 2),
                        (-w / 2, h / 2 - CORNER_CUT)])
@@ -127,14 +128,17 @@ def tile(label: str = "") -> mf.Manifold:
         else:
             flat += [_feature(kind, v, x0 + j * PITCH, y) for j, v in enumerate(values)]
     cuts.append(_to_cs(unary_union(flat)).extrude(RECESS + 1).translate([0, 0, THICK - RECESS]))
-    for k, line in enumerate(label.split("\n") if label else []):
-        rings = _text(line, "latin", BOTTOM_TEXT)
+    lines = label.split("\n") if label else []
+    if len(lines) > LABEL_LINES:
+        raise ValueError(f"the label has more than {LABEL_LINES} lines")
+    for k, line in enumerate(lines):
+        rings = _text(line, "latin", LABEL_TEXT)
         wide = max(r[:, 0].max() for r in rings)
-        if wide > SIZE[0] - 6:
-            raise ValueError(f"bottom label line '{line}' is wider than the tile")
-        y = (len(label.split("\n")) / 2 - k - 1) * BOTTOM_TEXT * 1.6 + 0.3 * BOTTOM_TEXT
-        rings = [np.column_stack([wide / 2 - r[:, 0], r[:, 1] + y]) for r in rings]   # mirrored in x
-        cuts.append(mf.CrossSection(rings, mf.FillRule.EvenOdd).extrude(BOTTOM_DEPTH + 1).translate([0, 0, -1]))
+        if wide > w - 6:
+            raise ValueError(f"label line '{line}' is wider than the tile")
+        y = -h / 2 + 4.0 + (LABEL_LINES - 1 - k) * LABEL_TEXT * 1.6
+        rings = [r + [-wide / 2, y] for r in rings]
+        cuts.append(mf.CrossSection(rings, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, THICK - RECESS]))
     out = _to_cs(outline).extrude(THICK) - mf.Manifold.batch_boolean(cuts, mf.OpType.Add)
     if out.status() != mf.Error.NoError or out.volume() <= 0:
         raise ValueError("the tile did not build")
