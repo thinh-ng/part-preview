@@ -87,19 +87,28 @@ open project without saving and open the file again, or the old version is slice
 ## Top text
 
 The text on the top face is engraved 0.7 mm deep under an ironed top skin. A groove narrower than about
-two line widths (0.84 mm) prints uneven: the top layers and the ironing partly close it. Thai text had
-8 % of its grooves under 0.8 mm and printed clean. 臺灣 and the 元 labels had 75 %, and some strokes
-came out covered, so Taiwan's top text is widened 0.15 mm per side, which leaves 2 %. Wider still
-merges the dense strokes of 灣.
+two line widths (0.84 mm) prints uneven: the top layers and the ironing partly close it. The first Thai
+labels had few such grooves and printed clean. On the printed Taiwan holder, 75 % of the grooves in 臺灣
+and the 元 labels were under 0.8 mm, and some strokes came out covered.
+
+Strokes are now widened per side before they are cut: Taiwan's 臺灣 by 0.15 mm, the labels by 0.15 mm
+(Thai) and 0.2 mm (Taiwan, whose 元 has thinner strokes). Wider still merges the dense strokes of 灣 and
+fills the ฿ sign.
 
 ## Middle between facing cradles
 
 The plate's width is set by the strip between the cradles that face each other across the middle. The
-coin labels sit in that strip, two 5 mm lines above each other; on Taiwan they moved out towards the
-ends, which narrowed the strip from 17.1 to 14.1 mm. The printed Taiwan holder still has room to spare
-there. The next version can narrow it further with smaller labels, which then need bolder strokes:
-4 mm labels were hard to read on granite PETG, and thin strokes print uneven (see Top text). The
-0.15 mm widening above is already in.
+coin labels sit in that strip, two lines above each other. At 5 mm the printed Taiwan holder had room
+to spare there, so the labels are now 4 mm with the bolder strokes above; 4 mm at plain weight was hard
+to read on granite PETG. This narrowed the plates:
+
+```
+Country    Plate width (5 mm labels)   Now (4 mm labels)   Top motif now
+Thailand   51.3 mm                     49.3 mm             elephant 20.7 x 14.2 mm
+Taiwan     49.1 mm                     44.6 mm             臺灣 18.4 x 8.8 mm
+```
+
+臺灣 is sized to fit the strip, so it shrank from 11.1 to 8.8 mm tall. Neither size is printed yet.
 
 ## Coin data
 

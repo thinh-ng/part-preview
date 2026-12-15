@@ -42,7 +42,7 @@ STYLE = {
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
     # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
-    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0,
+    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
@@ -54,7 +54,7 @@ STYLE = {
     # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
     # owner: the top text printed uneven, thin strokes closed under the top skin and ironing: 75 % of 臺灣's
     # grooves were under 0.8 mm (2 line widths); widened 0.15 mm per side, 2 % are
-    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15,
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
@@ -95,7 +95,8 @@ RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim e
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
-LABEL_H = 5.0                   # owner: 4 mm numbers were hard to read on granite PETG; a bit bigger
+LABEL_H = 4.0                   # owner: smaller labels narrow the middle; bolder strokes (label_weight) keep 4 mm
+                                # readable, which at plain weight was hard to read on granite PETG
 FRONT_H = 14.3                  # owner: the elephant at this height is fine
 BACK_H = 9.6                    # owner: the back text at this height is fine
 MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavities, slits and edges
@@ -589,6 +590,10 @@ def _spine_y(cs: list[dict]) -> float:
             max(c["y"] + c["rc"] for c in cs if c["side"] == "bottom")) / 2
 
 
+def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
+    return face.offset(weight, mf.JoinType.Round, circular_segments=16) if weight else face
+
+
 def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
     """Each coin's label in the middle, its top cradle's above its bottom cradle's, `shift` mm along the length
     from below the coin: positive towards the ends, negative towards the middle."""
@@ -694,10 +699,12 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _round_mouths(solid, cs, size)
     cut = []
     t, weight = size["thick"], float(p["weight"])
-    if front:
-        face = mf.CrossSection(front, mf.FillRule.EvenOdd)
-        if float(p["top_weight"]):
-            face = face.offset(float(p["top_weight"]), mf.JoinType.Round, circular_segments=16)
+    if front:   # labels and motif widened apart: the labels are smaller and need more
+        labels = mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"]) for r in rings],
+                                 mf.FillRule.EvenOdd)
+        face = mf.CrossSection.batch_boolean(
+            [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"])),
+             _bolder(labels, float(p["label_weight"]))], mf.OpType.Add)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
