@@ -49,16 +49,15 @@ COUNTRIES = {
     "China": dict(
         unit="yuan", sign="元", name="CHINA", native="中国",
         animal="Giant panda",
-        font="C:/Windows/Fonts/msyhbd.ttc",   # Microsoft YaHei Bold: Latin and simplified Chinese
+        font="C:/Windows/Fonts/msyh.ttc",   # Microsoft YaHei regular: in bold, 角 and the inside of 国 fill in
         coins={
             # 2019 edition, the coins in circulation (PBOC announcement 2019 No. 4: the 1 yuan shrank to 22.25 mm);
             # thickness and the jiao diameters: coin catalogues (Coin Brothers, Numista, Numisquare), not measured.
-            # owner: two cradles of 1 yuan, the coin most used, so the layout keeps two cradles a side. Labels in
-            # yuan: 角 is too dense to cut at 4 mm, 元 printed clean on the Taiwan holder
+            # owner: two cradles of 1 yuan, the coin most used, so the layout keeps two cradles a side
             "1y": dict(d=22.25, t=1.84, n=5, colour=SILVER, label="1元"),
-            "5j": dict(d=20.50, t=1.70, n=5, colour=SILVER, label="0.5元"),
+            "5j": dict(d=20.50, t=1.70, n=5, colour=SILVER, label="5角"),
             "1y2": dict(d=22.25, t=1.84, n=5, colour=SILVER, label="1元"),
-            "1j": dict(d=19.00, t=1.75, n=5, colour=SILVER, label="0.1元"),
+            "1j": dict(d=19.00, t=1.75, n=5, colour=SILVER, label="1角"),
         },
         top=["1y", "5j"], bottom=["1y2", "1j"],
     ),
@@ -78,7 +77,8 @@ def strings() -> list[tuple[str, str | None]]:
     """Every text the holder cuts, with the country's font (None: the baker's default), for the glyph baker."""
     out = []
     for c in COUNTRIES.values():
-        out += [(s, c.get("font")) for s in [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]]
+        out += [(label(c, k), c.get("label_font", c.get("font"))) for k in c["coins"]]
+        out += [(s, c.get("font")) for s in (c["sign"], c["name"], c["native"])]
         if c["sign"] in SIGN_LETTER:   # the number, and the label with the plain letter
             out += [(s, c.get("font")) for k in c["coins"]
                     for s in (k, label(c, k).replace(c["sign"], SIGN_LETTER[c["sign"]]))]

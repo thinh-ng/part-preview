@@ -73,7 +73,9 @@ STYLE = {
                 test_coin=1,    # the dime: smallest coin, untested size
                 test_values=dict(rim_overhang=80.0)),
     # as Taiwan; rims from the printed Thai cradle of the nearest size. No panda drawing yet: 中国 in the middle
-    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.05, label_weight=0.2,
+    # 角 needs the regular weight at 5 mm to keep the strokes inside it
+    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.1,
+                  label_h=5.0,
                   rims={"1y": 1.8, "5j": 1.4, "1y2": 1.8, "1j": 1.4},
                   front=FRONT.index("Native name, large"), back=BACK.index("None"),
                   labels=LABELS.index("Moved out"),
@@ -189,7 +191,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
-        out[k] = cradle
+        out[k] = dict(cradle, label_h=float(p.get("label_h", LABEL_H)))
     for _ in range(2):   # the slope's height follows the widest matched rim, and the push follows the slope
         if "rims" in p:   # rim widths given, not matched
             for c in out.values():
@@ -200,7 +202,8 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         for c in out.values():
             c["slope_h"] = slope_h
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
-    spine = 2 * LABEL_H + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
+    label_h = float(p.get("label_h", LABEL_H))
+    spine = 2 * label_h + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
     width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
     length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
     thick = _on_layer(lip + slot + slope_h + skin)
@@ -668,16 +671,16 @@ def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
     return face.offset(weight, mf.JoinType.Round, circular_segments=16) if weight else face
 
 
-def _label_mark(text: str, weight: float) -> Mark:
+def _label_mark(text: str, weight: float, label_h: float = 4.0) -> Mark:
     """A label's outline, its strokes widened by weight. The font's ฿ and ¢ bars cross the letter's counters, which
     at label size close up into specks; the sign is drawn as the font's letter with the bar above and below it only,
     and the letter is not widened, which would close its counters too."""
     sign = next((s for s in SIGN_LETTER if s in text), None)
     if sign is None:
-        return Mark([np.asarray(r) for r in _bolder(mf.CrossSection(_text_rings(text, LABEL_H), mf.FillRule.EvenOdd),
+        return Mark([np.asarray(r) for r in _bolder(mf.CrossSection(_text_rings(text, label_h), mf.FillRule.EvenOdd),
                                                      weight).to_polygons()])
-    rings = _text_rings(text.replace(sign, SIGN_LETTER[sign]), LABEL_H)
-    digits = _text_rings(text.replace(sign, ""), LABEL_H)
+    rings = _text_rings(text.replace(sign, SIGN_LETTER[sign]), label_h)
+    digits = _text_rings(text.replace(sign, ""), label_h)
     num_end = max(r[:, 0].max() for r in digits)
     b_rings = [r for r in rings if r[:, 0].min() > num_end]
     b = np.vstack(b_rings)
@@ -706,10 +709,11 @@ def _labels(cs: list[dict], shift: float = 0.0, weight: float = 0.0) -> list[tup
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
-        mark = _label_mark(c["label"], weight)
-        scale = LABEL_H / mark.size[1]
+        label_h = c["label_h"]
+        mark = _label_mark(c["label"], weight, label_h)
+        scale = label_h / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
-        y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
+        y = mid + c["sign"] * (label_h + MOTIF_MARGIN) / 2
         out.append((mark.placed(scale, x, y), mark.hull(scale, x, y)))
     return out
 
