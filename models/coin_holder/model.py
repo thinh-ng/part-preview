@@ -407,8 +407,9 @@ def _taipei_101() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-def _svg_mark(name: str, colour: str) -> Mark:
-    """The parts of a layered SVG (absolute M, L, C, Z paths, painted in order) left showing in one colour."""
+def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None) -> Mark:
+    """The parts of a layered SVG (absolute M, L, C, Z paths, painted in order) left showing in one colour.
+    recolour repaints paths by their index first, to drop or merge detail too fine to print."""
     def outline(d: str) -> Polygon:
         toks, pts, cur, cmd, i = re.findall(r"[MLCZ]|-?\d+\.?\d*", d), [], None, None, 0
         while i < len(toks):
@@ -430,13 +431,15 @@ def _svg_mark(name: str, colour: str) -> Mark:
         return Polygon([(x, -y) for x, y in pts]).buffer(0)   # SVG y runs down
 
     text = pathlib.Path(__file__).with_name(name).read_text(encoding="utf-8")
-    paths = [(m.group(1).lower(), outline(m.group(2)))
-             for m in re.finditer(r'<path fill="(#[0-9a-fA-F]{6})" d="([^"]+)"', text)]
+    paths = [((recolour or {}).get(k, m.group(1).lower()), outline(m.group(2)))
+             for k, m in enumerate(re.finditer(r'<path fill="(#[0-9a-fA-F]{6})" d="([^"]+)"', text))]
     shown = [g.difference(unary_union([h for _, h in paths[k + 1:]])) for k, (c, g) in enumerate(paths) if c == colour]
     return Mark(shape=unary_union(shown))
 
 
-DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118"),   # owner's SVG, its dark layer
+# owner's SVG, its dark layer. owner: no fine detail at the eye and the beak: the eye (path 7) is cut whole, the
+# nostril (6) dropped, the highlight on top of the beak (3) cut with the outline around it
+DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"}),
             "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
