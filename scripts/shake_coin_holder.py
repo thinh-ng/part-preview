@@ -172,11 +172,18 @@ def trial(xml, c, size, coins, seed) -> bool:
 
 
 def watch(xml, c, size, coins, slow: float, seed: int = 0) -> None:
-    """Plays shakes one after another in a window, `slow` times slower than real, until the window is closed."""
+    """Plays shakes one after another in a window, `slow` times slower than real, until the window is closed.
+    Space pauses and resumes."""
     import time as clock
     m = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(m)
-    with mujoco.viewer.launch_passive(m, data) as viewer:
+    paused = [False]
+
+    def on_key(key: int) -> None:
+        if key == 32:   # space
+            paused[0] = not paused[0]
+
+    with mujoco.viewer.launch_passive(m, data, key_callback=on_key) as viewer:
         viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 0.09, -35, 90
         while viewer.is_running():
             mujoco.mj_resetData(m, data)
@@ -185,6 +192,11 @@ def watch(xml, c, size, coins, slow: float, seed: int = 0) -> None:
             for k in range(int((SETTLE + SECONDS) / m.opt.timestep)):
                 sim_time = k * m.opt.timestep
                 data.mocap_pos[0], data.mocap_quat[0] = holder_at(path, sim_time)
+                while paused[0] and viewer.is_running():
+                    pause_start = clock.perf_counter()
+                    viewer.sync()
+                    clock.sleep(0.03)
+                    start += clock.perf_counter() - pause_start
                 mujoco.mj_step(m, data)
                 if k % 100 == 0:
                     if lost_at is None and escaped(data, m, c, size, coins):
