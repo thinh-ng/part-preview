@@ -57,8 +57,8 @@ STYLE = {
     # owner: the top text printed uneven, thin strokes closed under the top skin and ironing; labels widened
     "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
-                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small)
-                   front=FRONT.index("Landmark"), back=BACK.index("None"),
+                   # owner: narrow plate over text: the Formosan black bear in the middle (臺灣 too dense that small)
+                   front=FRONT.index("Animal"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
