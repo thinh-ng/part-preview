@@ -22,7 +22,7 @@ from coin_countries import COUNTRIES, SIGN_LETTER, label
 
 NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
-FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
+FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large", "Brush mark"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
 LABELS = ["Under each coin", "Moved out"]
 # owner: the only choice in the preview is the country; the other values live here
@@ -72,17 +72,19 @@ STYLE = {
                 labels=LABELS.index("Moved out"),
                 test_coin=1,    # the dime: smallest coin, untested size
                 test_values=dict(rim_overhang=80.0)),
-    # as Taiwan; rims from the printed Thai cradle of the nearest size. owner: a panda in the middle, not 中国
+    # as Taiwan; rims from the printed Thai cradle of the nearest size. owner: 福 brushed in the middle
     # 角 needs the regular weight at 5 mm to keep the strokes inside it
-    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.1,
+    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.05, label_weight=0.1,
                   label_h=5.0,
                   rims={"1y": 1.8, "5j": 1.4, "1y2": 1.8, "1j": 1.4},
-                  front=FRONT.index("Animal"), back=BACK.index("None"),
+                  front=FRONT.index("Brush mark"), back=BACK.index("None"),
                   labels=LABELS.index("Moved out"),
                   test_coin=1,    # the 1 jiao, smallest
                   test_values=dict(rim_overhang=80.0)),
 }
-PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
+BRUSH = ["Ma Shan Zheng", "Zhi Mang Xing"]   # owner: comparing the two brush fonts for China's 福; drop after
+PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
+          dict(key="brush", label="福 brush (China)", min=0, max=len(BRUSH) - 1, step=1, default=0, options=BRUSH)]
 
 
 def _values(p: dict) -> dict:
@@ -145,7 +147,7 @@ def _on_layer(z: float) -> float:
 # ---------- cradle layout ----------
 
 def country(p: dict) -> dict:
-    return COUNTRIES[COUNTRY[int(p["country"])]]
+    return dict(COUNTRIES[COUNTRY[int(p["country"])]], brush_choice=int(p.get("brush", 0)))
 
 
 def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
@@ -501,6 +503,9 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
         return land["animal"], DRAWINGS[land["animal"]]()
     if choice == "Landmark":
         return land["landmark"], DRAWINGS[land["landmark"]]()
+    if choice == "Brush mark":
+        key = land["brush"][int(land.get("brush_choice", 0))][0]
+        return key, Mark(_text_rings(key, 10))
     if choice == "Currency sign":
         return land["sign"], Mark(_text_rings(land["sign"], 10))
     if choice == "Name":

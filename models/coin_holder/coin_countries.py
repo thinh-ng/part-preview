@@ -49,6 +49,9 @@ COUNTRIES = {
     "China": dict(
         unit="yuan", sign="元", name="CHINA", native="中国",
         animal="Giant panda",
+        # 福 (good fortune) brushed in an OFL calligraphy font from Google Fonts, kept in fonts/ with its licence
+        brush=[("福 Ma Shan Zheng", "福", "fonts/MaShanZheng-Regular.ttf"),
+               ("福 Zhi Mang Xing", "福", "fonts/ZhiMangXing-Regular.ttf")],
         font="C:/Windows/Fonts/msyh.ttc",   # Microsoft YaHei regular: in bold, 角 and the inside of 国 fill in
         coins={
             # 2019 edition, the coins in circulation (PBOC announcement 2019 No. 4: the 1 yuan shrank to 22.25 mm);
@@ -79,6 +82,7 @@ def strings() -> list[tuple[str, str | None]]:
     for c in COUNTRIES.values():
         out += [(label(c, k), c.get("label_font", c.get("font"))) for k in c["coins"]]
         out += [(s, c.get("font")) for s in (c["sign"], c["name"], c["native"])]
+        out += [(key, text, font) for key, text, font in c.get("brush", [])]   # keyed apart: same text, other font
         if c["sign"] in SIGN_LETTER:   # the number, and the label with the plain letter
             out += [(s, c.get("font")) for k in c["coins"]
                     for s in (k, label(c, k).replace(c["sign"], SIGN_LETTER[c["sign"]]))]
