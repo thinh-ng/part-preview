@@ -19,32 +19,33 @@ LINE = 3.0                      # groove length
 SHORT = 2.5                     # length of the grooves along X
 STROKE = 0.8                    # groove width round ribs and islands: two line widths
 GAP = 1.6                       # plastic between rows
-SIDE_GAP = 3.0                  # between two rows sharing a line, wider so the two read apart
-LINES = ["AB", "C", "DE", "F", "G", "H", "I", "J", "K"]   # rows side by side where two fit the width
+FEATURE_GAP = 1.5               # plastic between neighbouring features: wider than any rib under test
+SIDE_GAP = 2.0                  # between two rows sharing a line, wider than FEATURE_GAP so the two read apart
+LINES = ["A", "BF", "CJ", "DE", "G", "H", "IK"]   # rows side by side where two fit the width
 EDGE = 1.5                      # plastic from a feature to the tile edge
 # owner: the tile's area is filament and time; each row is a strip only as long as its own features, so the
 # outline steps on the right
-LABEL_TEXT = 2.2                # owner: the label is not part of the test; small, regular weight, raised
+LABEL_TEXT = 1.8                # owner: the label is not part of the test; small, raised
 LABEL_RAISE = 0.4
 LABEL_STRIP = 0.4               # the label's strip is this thick, so the label's top stays under the test face
 
 FONTS = {"latin": "C:/Windows/Fonts/segoeuib.ttf", "thai": "C:/Windows/Fonts/LeelaUIb.ttf",
          "chinese": "C:/Windows/Fonts/msyhbd.ttc", "japanese": "C:/Windows/Fonts/YuGothB.ttc",
-         "label": "C:/Windows/Fonts/segoeui.ttf"}
+         "label": "C:/Windows/Fonts/seguisb.ttf"}
 SAMPLES = [("Ag8", "latin"), ("ไทย", "thai"), ("書鬱", "chinese"), ("あ", "japanese")]   # open, looped, dense
 
-ROWS = [   # key, what, kind, values, pitch (mm); keys in reading order, left to right and top to bottom
-    ("A", "groove along Y", "groove_y", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2], 2.8),
-    ("B", "0.8 mm grooves, the rib between them widening", "ribs", [0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5], None),
-    ("C", "groove along X", "groove_x", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2], 4.1),
-    ("D", "groove at 45°", "groove_d", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2], 3.4),
-    ("E", "0.8 mm groove, depth", "depth", [0.3, 0.4, 0.5, 0.7], 2.4),
-    ("F", "0.8 mm ring groove round an island (curve and counter)", "island", [0.4, 0.6, 0.8, 1.0, 1.5, 2.0], 4.6),
-    ("G", "round hole (diameter)", "hole", [0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0], 3.6),
-    ("H", "V groove, tip angle (degrees)", "wedge", [10, 15, 20, 30, 45, 60], 5.1),
-    ("I", "sample text, 2.5 mm tall", "text", 2.5, None),
-    ("J", "sample text, 3 mm tall", "text", 3.0, None),
-    ("K", "sample text, 4 mm tall", "text", 4.0, None),
+ROWS = [   # key, what, kind, values; keys in reading order, left to right and top to bottom
+    ("A", "sample text, 5 mm tall", "text", 5.0),
+    ("B", "sample text, 4 mm tall (the coin holders' labels)", "text", 4.0),
+    ("C", "sample text, 3 mm tall", "text", 3.0),
+    ("D", "groove along Y", "groove_y", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2]),
+    ("E", "0.8 mm grooves, the rib between them widening", "ribs", [0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5]),
+    ("F", "0.8 mm groove, depth", "depth", [0.3, 0.4, 0.5, 0.7]),
+    ("G", "groove along X", "groove_x", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2]),
+    ("H", "groove at 45°", "groove_d", [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2]),
+    ("I", "0.8 mm ring groove round an island (curve and counter)", "island", [0.4, 0.6, 0.8, 1.0, 1.5, 2.0]),
+    ("J", "V groove, tip angle (degrees)", "wedge", [10, 15, 20, 30, 45]),
+    ("K", "round hole (diameter)", "hole", [0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0]),
 ]
 
 
@@ -84,7 +85,7 @@ def _to_cs(geom) -> mf.CrossSection:
     return mf.CrossSection(rings, mf.FillRule.EvenOdd)
 
 
-def _row(kind: str, values, pitch) -> tuple[list, float, float]:
+def _row(kind: str, values) -> tuple[list, float, float]:
     """A row's cuts with its lower left at the origin, as (cross section, depth) pairs, and its width and height."""
     if kind == "text":
         rings, x = [], 0.0
@@ -96,8 +97,14 @@ def _row(kind: str, values, pitch) -> tuple[list, float, float]:
     if kind == "ribs":   # one groove more than ribs, each rib the next value wide
         xs = np.concatenate([[0.0], np.cumsum([STROKE + v for v in values])])
         shapes = [shp_box(x, -LINE / 2, x + STROKE, LINE / 2) for x in xs]
-    else:
-        shapes = [_feature(kind, v, j * pitch) for j, v in enumerate(values)]
+    else:   # each feature FEATURE_GAP clear of the one before it
+        shapes, right = [], None
+        for v in values:
+            f = _feature(kind, v, 0.0)
+            shift = 0.0 if right is None else right + FEATURE_GAP - f.bounds[0]
+            f = translate(f, shift, 0)
+            shapes.append(f)
+            right = f.bounds[2]
     x0, y0, x1, y1 = unary_union(shapes).bounds
     shapes = [translate(s, -x0, -y0) for s in shapes]
     depths = values if kind == "depth" else [RECESS] * len(shapes)
@@ -106,7 +113,7 @@ def _row(kind: str, values, pitch) -> tuple[list, float, float]:
 
 def tile(label: str = "") -> mf.Manifold:
     """A rectangular tile: the rows in LINES, top to bottom, and `label` raised on a thin strip at the bottom."""
-    built = {key: _row(kind, values, pitch) for key, _, kind, values, pitch in ROWS}
+    built = {key: _row(kind, values) for key, _, kind, values in ROWS}
     lines = [[built[k] for k in line] for line in LINES]
     widths = [sum(w for _, w, _ in line) + SIDE_GAP * (len(line) - 1) for line in lines]
     width = max(widths) + 2 * EDGE
