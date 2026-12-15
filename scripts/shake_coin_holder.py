@@ -24,13 +24,16 @@ import model  # noqa: E402
 ARGS = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a)
 MM = 0.001
 COIN_DENSITY = 8000.0     # kg/m³, brass and cupronickel are 8.4-8.9; steel-core coins are lighter
-FRICTION = float(ARGS.get("friction", 0.5))   # estimate: metal coin on printed PETG layer lines
+FRICTION = float(ARGS.get("friction", 0.25))  # matched to the printed USA holder: a lone 1¢ in its 10.0 mm slot
+                                               # fell out 3 of 8 hard shakes, a lone 25¢ none, as in the owner's hand
 SECONDS = float(ARGS.get("seconds", 6))
-SHAKE_MM = float(ARGS.get("shake_mm", 25))   # peak travel per axis
-SHAKE_DEG = float(ARGS.get("shake_deg", 90))  # peak turn: the holder ends up on its side and upside down
+SHAKE_MM = float(ARGS.get("shake_mm", 30))   # peak travel per axis
+SHAKE_DEG = float(ARGS.get("shake_deg", 150))  # peak turn: the holder ends up on its side and upside down
 SEGMENTS = 48
 RAMP = 1.0                # s
 WALL = 3.0                # mm
+E_PETG = 2780              # MPa, strength-check materials.json petg_basic modulus_xy (the wall bends in the layer plane)
+BUMP_MASS = 0.0002        # kg: about a third of the flexing wall's plastic moves with the bump
 BUMP_PLAY = 0.05          # mm: rigid bumps that touch the seated coin would clamp it solid, the print's wall gives
 
 
@@ -43,6 +46,11 @@ def cradle(country: int, key: str) -> tuple[dict, dict]:
 def box(name, pos, half, quat=(1, 0, 0, 0)):
     return (f'<geom name="{name}" type="box" pos="{pos[0]} {pos[1]} {pos[2]}" '
             f'size="{half[0]} {half[1]} {half[2]}" quat="{quat[0]} {quat[1]} {quat[2]} {quat[3]}"/>')
+
+
+def wall_stiffness(c: dict) -> float:
+    """N/m at the bump: a cantilever wall with the rims riding on it, 3·E·I / L³, as the model's _snap ranks them."""
+    return 3 * E_PETG * model._wall_section(c)[1] / c["arm_len"] ** 3 * 1000 * float(ARGS.get("stiff", 1))
 
 
 def band(prefix, z, h, r_in, r_out, c):
@@ -69,12 +77,17 @@ def scene(c: dict, size: dict, coins: int, separator: bool, upper: bool) -> str:
     g += band("floor", floor - w, w, rl, rc + w, c)
     g += band("ceil", slot, w, rl, rc + w, c)
     g += band("wall", floor - w, slot + 2 * w, rc, rc + w, c)
-    # the mouth bumps, full height. In the print they press a seated coin by the preload and the wall gives; rigid
-    # here, so they sit where they just touch it, or the coin starts inside them and the solver squeezes it through
+    # the mouth bumps, full height, each on a spring with its flexing wall's stiffness: they give outward and spring
+    # back, never inward. They sit just clear of a seated coin; the print's preload is left out.
     by = math.sqrt((r + model.BUMP_R) ** 2 - c["bx"] ** 2) - model.RADIAL_CLEAR + BUMP_PLAY
+    k = wall_stiffness(dict(c, stack_slot=slot))
+    damp = 2 * math.sqrt(k * BUMP_MASS) * 0.3
     for hand in (1, -1):
-        g.append(f'<geom name="bump{hand}" type="cylinder" pos="{hand * c["bx"] * MM} {by * MM} {slot / 2 * MM}" '
-                 f'size="{model.BUMP_R * MM} {slot / 2 * MM}"/>')
+        g.append(f'<body name="bumpbody{hand}" pos="{hand * c["bx"] * MM} {by * MM} {slot / 2 * MM}">'
+                 f'<joint name="flex{hand}" type="slide" axis="{hand} 0 0" stiffness="{k}" damping="{damp}" '
+                 f'limited="true" range="0 0.003"/>'
+                 f'<geom name="bump{hand}" type="cylinder" size="{model.BUMP_R * MM} {slot / 2 * MM}" mass="{BUMP_MASS}" '
+                 f'rgba=".85 .3 .3 .8"/></body>')
     sep_z = c.get("sep_z") if separator else None
     if sep_z is not None:   # the separator bumps round the wall
         reach = rc - (r - model.SEP_REACH)
@@ -92,10 +105,11 @@ def scene(c: dict, size: dict, coins: int, separator: bool, upper: bool) -> str:
                       f'<geom type="cylinder" size="{r * MM} {t / 2 * MM}" density="{COIN_DENSITY}" group="1" rgba=".8 .6 .2 1"/>'
                       f'</body>')
     return f"""<mujoco>
+  <size memory="200M"/>
   <option timestep="0.0001" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" noslip_iterations="5">
     <flag multiccd="enable"/>
   </option>
-  <default><geom density="200000" friction="{FRICTION} 0.005 0.0001" solref="0.0005 1" solimp="0.99 0.999 0.00005" margin="0.00005" rgba=".6 .6 .65 .5"/></default>
+  <default><geom density="200000" friction="{FRICTION} 0.005 0.0001" solref="0.0005 1" solimp="0.99 0.999 0.00005" rgba=".6 .6 .65 .5"/></default>
   <worldbody>
     <light pos="0 0 0.3"/>
     <body name="target" mocap="true"/>
@@ -108,7 +122,7 @@ def scene(c: dict, size: dict, coins: int, separator: bool, upper: bool) -> str:
 
 def shake(rng):
     """A random smooth shake: three sines per axis for travel and for turn."""
-    f = rng.uniform(1.0, float(ARGS.get("hz", 3)), (6, 3))   # a hand or a pocket while walking, not a paint mixer
+    f = rng.uniform(1.0, float(ARGS.get("hz", 5)), (6, 3))   # a hand or a pocket while walking, not a paint mixer
     ph = rng.uniform(0, 2 * math.pi, (6, 3))
     amp = rng.uniform(0.3, 1.0, (6, 3))
 
