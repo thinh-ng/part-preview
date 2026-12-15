@@ -709,11 +709,15 @@ def _labels(cs: list[dict], shift: float = 0.0, weight: float = 0.0) -> list[tup
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
+        # owner: facing cradles holding the same coin share one label, centred between them
+        twin = next((o for o in cs if o is not c and o["label"] == c["label"] and (o["x"] > 0) == (c["x"] > 0)), None)
+        if twin is not None and c["sign"] < 0:
+            continue
         label_h = c["label_h"]
         mark = _label_mark(c["label"], weight, label_h)
         scale = label_h / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
-        y = mid + c["sign"] * (label_h + MOTIF_MARGIN) / 2
+        y = mid if twin is not None else mid + c["sign"] * (label_h + MOTIF_MARGIN) / 2
         out.append((mark.placed(scale, x, y), mark.hull(scale, x, y)))
     return out
 
