@@ -42,11 +42,12 @@ STYLE = {
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
     # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
+    # owner: the text matters less than a narrow plate: labels moved out, nothing on the back
     "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
-                     front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
-                     labels=LABELS.index("Under each coin"), test_coin=0),   # test print: the largest coin's cradle
+                     front=FRONT.index("Animal"), back=BACK.index("None"),
+                     labels=LABELS.index("Moved out"), test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
@@ -660,13 +661,20 @@ def _label_shift(cs: list[dict], size: dict, placement: int) -> float | None:
     return None
 
 
+def _facing_gap(cs: list[dict]) -> float:
+    top, bottom = [c for c in cs if c["sign"] > 0], [c for c in cs if c["sign"] < 0]
+    return min(_placed(a, _slit_2d(a)).distance(_placed(b, _slit_2d(b))) for a in top for b in bottom)
+
+
 def layout(p: dict) -> tuple[list[dict], dict]:
     """Narrowest plate whose labels clear every cavity and slit, with room for the back motif at BACK_MIN_H."""
     chosen = _motif(country(p), BACK[int(p["back"])])
     labels_fit = False
     # a shifted label no longer sits where the facing cavities come closest, so the middle can go below 2 labels
-    for step in range(-8 if int(p["labels"]) else 0, 40):
+    for step in range(-40 if int(p["labels"]) else 0, 40):
         cs, size = cradles(p, extra=0.5 * step)
+        if _facing_gap(cs) < TAB:   # facing cradles keep the plastic neighbours keep
+            continue
         shift = _label_shift(cs, size, int(p["labels"]))
         labels_fit = shift is not None
         if not labels_fit:

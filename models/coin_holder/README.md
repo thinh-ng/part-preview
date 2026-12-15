@@ -98,17 +98,19 @@ fills the ฿ sign.
 ## Middle between facing cradles
 
 The plate's width is set by the strip between the cradles that face each other across the middle. The
-coin labels sit in that strip, two lines above each other. At 5 mm the printed Taiwan holder had room
-to spare there, so the labels are now 4 mm with the bolder strokes above; 4 mm at plain weight was hard
-to read on granite PETG. This narrowed the plates:
+owner ranks a narrow plate above the text, so the plate narrows until either the labels no longer fit
+or the slits of facing cradles come within 5 mm of each other, the plastic kept between neighbouring
+cradles. The labels are 4 mm with the bolder strokes above (4 mm at plain weight was hard to read on
+granite PETG) and sit moved out towards the ends. The top motif is sized to whatever space is left.
 
 ```
-Country    Plate width (5 mm labels)   Now (4 mm labels)   Top motif now
-Thailand   51.3 mm                     49.3 mm             elephant 20.7 x 14.2 mm
-Taiwan     49.1 mm                     44.6 mm             臺灣 18.4 x 8.8 mm
+Country    Plate width   Set by                          Top motif          Back
+Thailand   39.3 mm       labels (was 51.3, then 49.3)    elephant 8.9 mm    nothing (was ประเทศไทย)
+Taiwan     44.6 mm       labels (was 49.1)               臺灣 8.8 mm        nothing
 ```
 
-臺灣 is sized to fit the strip, so it shrank from 11.1 to 8.8 mm tall. Neither size is printed yet.
+With the facing slits as the only limit, both plates could go to about 33 to 34 mm, which leaves no
+room for the two-line labels. Neither width is printed yet.
 
 ## Coin data
 
