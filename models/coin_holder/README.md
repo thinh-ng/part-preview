@@ -92,6 +92,15 @@ two line widths (0.84 mm) prints uneven: the top layers and the ironing partly c
 came out covered, so Taiwan's top text is widened 0.15 mm per side, which leaves 2 %. Wider still
 merges the dense strokes of 灣.
 
+## Middle between facing cradles
+
+The plate's width is set by the strip between the cradles that face each other across the middle. The
+coin labels sit in that strip, two 5 mm lines above each other; on Taiwan they moved out towards the
+ends, which narrowed the strip from 17.1 to 14.1 mm. The printed Taiwan holder still has room to spare
+there. The next version can narrow it further with smaller labels, which then need bolder strokes:
+4 mm labels were hard to read on granite PETG, and thin strokes print uneven (see Top text). The
+0.15 mm widening above is already in.
+
 ## Coin data
 
 Diameters are the central banks' figures. Taiwan's thicknesses come from coin catalogues, not
