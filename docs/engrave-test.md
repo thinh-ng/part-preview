@@ -9,13 +9,8 @@ one plate, the left ironed and the right not, with the coin holder's top-face se
 Text breaks down into a few properties, and a design fails at the first one it goes under: a stroke is
 a groove, the plastic between two strokes is a rib, a closed counter (inside 0, 8, ฿) is an island,
 a dot is a hole, and a stroke ending in a point is a V groove. Each row steps one property from small to
-large, left to right. The row number is the count of square pits in the left margin; the chamfered
-corner is top left.
-
-Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and ironed or
-not ironed. The label is not part of the test: 2.2 mm text, strokes widened to one line width, raised 0.4 mm on a 0.8 mm strip, its top under the
-test face, so topmost-only ironing still irons the test face. Each tile is 62 x 98 x 1.4 mm, thin to save
-filament: the deepest groove is 0.7 mm, the holders' depth, over a 0.7 mm floor.
+large, left to right, top to bottom in this order. Each row's strip is only as long as its features, so
+the right edge steps; that saves about 70 % of the filament of a full rectangle.
 
 ```
 Row  Property                                   Values, left to right
@@ -23,16 +18,22 @@ A    groove along Y                             0.3 0.4 0.5 0.6 0.7 0.8 1.0 1.2 
 B    groove along X                             same
 C    groove at 45°                              same
 D    rib between two 1 mm grooves               0.3 0.4 0.5 0.6 0.8 1.0 1.2 1.5 mm
-E    comb: 3 grooves and 2 ribs, all one width  0.4 0.5 0.6 0.7 0.8 1.0 mm
-F    island in a 1 mm groove ring, diameter     0.4 0.6 0.8 1.0 1.2 1.5 2.0 2.5 mm
+E    comb: 3 grooves and 2 ribs, all one width  0.4 0.5 0.6 0.7 0.8 mm
+F    island in a 1 mm groove ring, diameter     0.4 0.6 0.8 1.0 1.2 1.5 2.0 mm
 G    round hole, diameter                       0.4 0.5 0.6 0.8 1.0 1.2 1.5 2.0 mm
 H    V groove, tip angle                        10 15 20 30 45 60°
 I    0.8 mm groove, depth                       0.3 0.4 0.5 0.7 mm
-J-L  sample text 2.5, 3, 4 mm tall                Ag8@  ไทย  書鬱  あ€
+J-L  sample text 2.5, 3, 4 mm tall              Ag8  ไทย  書鬱  あ
 ```
 
-Rows A to H are engraved 0.7 mm, the coin holder's depth. The sample text checks the rules on real
-fonts (Segoe UI, Leelawadee UI, Microsoft YaHei and Yu Gothic, all bold) and is not widened.
+Rows A to H are engraved 0.7 mm, the coin holder's depth, in 3 mm long features. The sample text checks
+the rules on real fonts (Segoe UI, Leelawadee UI, Microsoft YaHei and Yu Gothic, all bold) and is not
+widened. Large text is left out: the Thai holder's labels printed fine.
+
+Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and ironed
+or not ironed. The label is not part of the test: 2.2 mm regular-weight text raised 0.4 mm on a 0.8 mm
+strip, its top under the test face, so topmost-only ironing still irons the test face. Each tile is about
+47 x 58 x 1.4 mm.
 
 ## Reading it
 
