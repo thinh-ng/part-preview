@@ -176,7 +176,7 @@ def render_png(meshes, size, colour, plate=False):
         return path.read_bytes()
 
 
-SETTINGS = (f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer\n"   # owner: the tile names its filament
+SETTINGS = (f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, "   # owner: the tile names its filament
             f"{PRINT_OVERRIDES['wall_loops']} walls, ")                       # and print settings
 ironed = mesh_of(engrave_tile.tile(SETTINGS + "ironed"))
 plain = mesh_of(engrave_tile.tile(SETTINGS + "not ironed"))

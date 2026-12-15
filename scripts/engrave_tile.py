@@ -21,7 +21,7 @@ STROKE = 0.8                    # groove width round ribs and islands: two line 
 GAP = 1.6                       # plastic between rows
 FEATURE_GAP = 1.5               # plastic between neighbouring features: wider than any rib under test
 SIDE_GAP = 2.0                  # between two rows sharing a line, wider than FEATURE_GAP so the two read apart
-LINES = ["A", "BF", "CJ", "DE", "G", "H", "IK"]   # rows side by side where two fit the width
+LINES = ["A", "BF", "CJ", "DEL", "GM", "HN", "IK"]   # rows side by side where two fit the width
 EDGE = 1.5                      # plastic from a feature to the tile edge
 # owner: the tile's area is filament and time; each row is a strip only as long as its own features, so the
 # outline steps on the right
@@ -46,6 +46,9 @@ ROWS = [   # key, what, kind, values; keys in reading order, left to right and t
     ("I", "0.8 mm ring groove round an island (curve and counter)", "island", [0.4, 0.6, 0.8, 1.0, 1.5, 2.0]),
     ("J", "V groove, tip angle (degrees)", "wedge", [10, 15, 20, 30, 45]),
     ("K", "round hole (diameter)", "hole", [0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0]),
+    ("L", "0.8 mm strokes meeting: T and X junctions", "junction", ["T", "X"]),
+    ("M", "pair of 0.8 mm dots, gap between them (diacritics)", "dots", [0.3, 0.5, 0.8]),
+    ("N", "thin ring groove round a 0.8 mm island, stroke width", "thin_ring", [0.4, 0.5, 0.6]),
 ]
 
 
@@ -61,6 +64,16 @@ def _feature(kind: str, v: float, x: float):
         return Point(x, 0).buffer(v / 2 + STROKE, quad_segs=32).difference(Point(x, 0).buffer(v / 2, quad_segs=32))
     if kind == "hole":
         return Point(x, 0).buffer(v / 2, quad_segs=32)
+    if kind == "junction":
+        arm = 2.4
+        bar = shp_box(x - arm / 2, LINE / 2 - STROKE, x + arm / 2, LINE / 2) if v == "T" else \
+            shp_box(x - arm / 2, -STROKE / 2, x + arm / 2, STROKE / 2)
+        return bar.union(shp_box(x - STROKE / 2, -LINE / 2, x + STROKE / 2, LINE / 2 if v == "X" else LINE / 2 - STROKE))
+    if kind == "dots":
+        offset = (STROKE + v) / 2
+        return unary_union([Point(x + s * offset, 0).buffer(STROKE / 2, quad_segs=24) for s in (-1, 1)])
+    if kind == "thin_ring":
+        return Point(x, 0).buffer(0.4 + v, quad_segs=32).difference(Point(x, 0).buffer(0.4, quad_segs=32))
     if kind == "wedge":   # tip at the bottom; how far up the tip fills in shows where a sharp corner closes
         half = LINE * math.tan(math.radians(v) / 2)
         return Polygon([(x, -LINE / 2), (x + half, LINE / 2), (x - half, LINE / 2)])

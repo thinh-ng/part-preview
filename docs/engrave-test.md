@@ -25,6 +25,9 @@ Line  Row  Property                                       Values, left to right
 6     H    groove at 45°                                  0.3 to 1.2 mm, as D
 7     I    0.8 mm ring groove round an island, diameter   0.4 0.6 0.8 1.0 1.5 2.0 mm
       K    round hole, diameter                           0.4 0.6 0.8 1.0 1.2 1.5 2.0 mm
+4     L    0.8 mm strokes meeting                         T and X junctions (after D and E)
+5     M    pair of 0.8 mm dots, gap between them          0.3 0.5 0.8 mm (after G)
+6     N    thin ring groove round a 0.8 mm island         stroke 0.4 0.5 0.6 mm (after H)
 ```
 
 Rows are engraved 0.7 mm, the coin holder's depth, except F. Features sit 1.5 mm apart, wider than any
@@ -36,10 +39,10 @@ Published tests were checked first. The MakerWorld and Printables text gauges st
 words through sizes and depths; they show where one font fails, not which property failed, so they do
 not carry over to Thai, Chinese or symbols. This tile steps the properties instead.
 
-Below the rows, each tile names how it was printed in two lines: PETG, 0.4 nozzle, 0.1 mm layers, 4
+Below the rows, each tile names how it was printed in one line: PETG, 0.4 nozzle, 0.1 mm layers, 4
 walls, and ironed or not ironed. The label is not part of the test: 1.8 mm semibold text raised
 0.4 mm on a 0.4 mm strip, its top under the test face, so topmost-only ironing still irons the test face.
-Each tile is about 45 x 41 x 1.0 mm.
+Each tile is about 45 x 39 x 1.0 mm.
 
 ## Reading it
 
