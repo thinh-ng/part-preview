@@ -61,6 +61,23 @@ cradle a 2.1 mm rim, and a coin was very hard to pull out. The Thai 1 baht cradl
 coin, has 1.4 mm and pulls out with one finger. Copying 1.4 mm made the NT$1 test right. The formula
 is used only for a country whose STYLE entry gives no rim widths, and its result needs a test print.
 
+## Slot height
+
+A lone coin in a tall slot tilts until it touches the floor and the top rim. Tilted, it is narrower
+across the mouth, so the bumps catch less of it. The printed USA holder (10.0 mm slot) dropped a lone
+1¢, caught by about 0.11 mm, and the printed Thai holder dropped a lone 2฿.
+
+`SINGLE_CATCH` (0.4 mm) sets the tallest slot: each holder's slot is the lowest any of its coins needs,
+and every stack shrinks to fit it. The test cradle can't show this; its slot fits 2 coins.
+
+```
+Holder     Thickness   Coins per slot
+Thailand   9.8 mm      10฿ 3, 5฿ 3, 2฿ 4, 1฿ 4
+Taiwan     9.7 mm      50 3, 10 4, 5 5, 1 5
+USA        9.4 mm      25¢ 4, 5¢ 3, 1¢ 5, 10¢ 5
+China      10.6 mm     1元 4 + 4, 5角 5, 1角 5
+```
+
 ## Test cradle
 
 Plate 1 of each print file holds one cradle cut from the holder, sized for two coins

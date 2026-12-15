@@ -96,6 +96,7 @@ LAYER = 0.10                    # owner: 0.1 mm layers for a fine finish
 LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): coin free in its cavity
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
+SINGLE_CATCH = 0.4             # design choice: a lone coin tilted as far as its slot allows still meets each bump by this; the 2฿ at ~0.25 shook out
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -148,6 +149,16 @@ def country(p: dict) -> dict:
     return COUNTRIES[COUNTRY[int(p["country"])]]
 
 
+def _tilt_slot(d: float, t: float, overlap: float) -> float:
+    """Tallest slot in which a lone coin, tilted until it touches floor and rim, still meets each bump by SINGLE_CATCH."""
+    width = d - 2 * overlap + 2 * SINGLE_CATCH          # the coin's width across the mouth at that tilt
+    lo, hi = 0.0, math.pi / 2
+    for _ in range(60):
+        a = (lo + hi) / 2
+        lo, hi = (a, hi) if d * math.cos(a) + t * math.sin(a) > width else (lo, a)
+    return d * math.sin(lo) + t * math.cos(lo)
+
+
 def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     """Every cradle with its 2D centre, radii, bump position and heights, plus the overall plate size."""
     land = country(p)
@@ -163,6 +174,9 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     if "test_n" in p:   # the test piece holds fewer of the tested coin; the slot fits its stack, as in the holder
         tested = _tested_key(COINS, p["test_coin"])
         count = {k: int(p["test_n"]) if k == tested else 0 for k in COINS}
+    if "test_n" not in p:   # every stack shrinks to fit under the tallest slot a lone coin cannot tilt out of
+        cap = min(_tilt_slot(c["d"], c["t"], y_ov) for c in COINS.values())
+        count = {k: min(count[k], int((cap - STACK_CLEAR) / c["t"])) for k, c in COINS.items()}
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
     slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(overhang))   # top rim underside
