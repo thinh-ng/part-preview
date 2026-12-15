@@ -14,15 +14,19 @@ from shapely.ops import unary_union
 
 LAYER = 0.10                    # owner's 0.1 mm layers
 RECESS = 7 * LAYER              # the coin holder's engraving depth
-THICK = 2.4                     # deepest pocket 1.4 mm plus a 1 mm floor
+THICK = 1.8                     # owner: thin to save filament; deepest groove 1.0 mm plus a 0.8 mm floor
 PITCH = 6.0                     # column spacing, room for the largest feature
 ROW = 6.5
 LINE = 4.0                      # groove length
 FRAME = 1.0                     # groove width round ribs and islands, wide enough to print clean
 CORNER_CUT = 5.0                # chamfered corner top left: which way up the tile is
-LABEL_TEXT = 3.0                # label under the rows: owner, just big enough to read
-LABEL_LINES = 3
-LABEL_BAND = LABEL_LINES * LABEL_TEXT * 1.6 + 1.0
+# owner: the label is not part of the test; small and raised, on a thin strip below the rows. Its top stays under
+# the test face, so topmost-only ironing still irons the test face.
+LABEL_TEXT = 2.5
+LABEL_LINES = 2
+LABEL_BAND = LABEL_LINES * LABEL_TEXT * 1.6 + 2.0
+STRIP = 0.8                     # strip thickness, 8 layers
+RAISE = 0.4                     # text height on the strip
 MARGIN = 9.0                    # left margin, holds the row marks
 
 FONTS = {"latin": "C:/Windows/Fonts/segoeuib.ttf", "thai": "C:/Windows/Fonts/LeelaUIb.ttf",
@@ -38,7 +42,7 @@ ROWS = [
     ("F", "island in a 1 mm groove ring (diameter)", "island", [0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5]),
     ("G", "round hole (diameter)", "hole", [0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0]),
     ("H", "V groove, tip angle (degrees)", "wedge", [10, 15, 20, 30, 45, 60]),
-    ("I", "0.8 mm groove, depth", "depth", [0.3, 0.5, 0.7, 1.0, 1.4]),
+    ("I", "0.8 mm groove, depth", "depth", [0.3, 0.5, 0.7, 1.0]),
     ("J", "sample text, 3 mm tall", "text", 3.0),
     ("K", "sample text, 4 mm tall", "text", 4.0),
     ("L", "sample text, 5 mm tall", "text", 5.0),
@@ -101,7 +105,7 @@ def _to_cs(geom) -> mf.CrossSection:
 
 
 def tile(label: str = "") -> mf.Manifold:
-    """The tile, with `label` (up to LABEL_LINES lines) cut into the top face under the rows."""
+    """The tile, with `label` (up to LABEL_LINES lines) raised on a thin strip below the rows."""
     w, h = SIZE
     outline = Polygon([(-w / 2 + CORNER_CUT, h / 2), (w / 2, h / 2), (w / 2, -h / 2), (-w / 2, -h / 2),
                        (-w / 2, h / 2 - CORNER_CUT)])
@@ -131,15 +135,19 @@ def tile(label: str = "") -> mf.Manifold:
     lines = label.split("\n") if label else []
     if len(lines) > LABEL_LINES:
         raise ValueError(f"the label has more than {LABEL_LINES} lines")
+    raised = []
     for k, line in enumerate(lines):
         rings = _text(line, "latin", LABEL_TEXT)
         wide = max(r[:, 0].max() for r in rings)
         if wide > w - 6:
             raise ValueError(f"label line '{line}' is wider than the tile")
-        y = -h / 2 + 4.0 + (LABEL_LINES - 1 - k) * LABEL_TEXT * 1.6
-        rings = [r + [-wide / 2, y] for r in rings]
-        cuts.append(mf.CrossSection(rings, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, THICK - RECESS]))
-    out = _to_cs(outline).extrude(THICK) - mf.Manifold.batch_boolean(cuts, mf.OpType.Add)
+        y = -h / 2 + 1.0 + (LABEL_LINES - 1 - k) * LABEL_TEXT * 1.6
+        raised.append(mf.CrossSection([r + [-wide / 2, y] for r in rings], mf.FillRule.EvenOdd)
+                      .extrude(RAISE + 0.01).translate([0, 0, STRIP - 0.01]))
+    split = -h / 2 + LABEL_BAND
+    rows = _to_cs(outline.intersection(shp_box(-w, split, w, h))).extrude(THICK)
+    strip = _to_cs(outline.intersection(shp_box(-w, -h, w, split + 0.01))).extrude(STRIP)
+    out = mf.Manifold.batch_boolean([rows, strip, *raised], mf.OpType.Add) - mf.Manifold.batch_boolean(cuts, mf.OpType.Add)
     if out.status() != mf.Error.NoError or out.volume() <= 0:
         raise ValueError("the tile did not build")
     return out
