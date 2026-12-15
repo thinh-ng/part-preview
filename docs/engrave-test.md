@@ -45,8 +45,8 @@ Published tests were checked first. The MakerWorld and Printables text gauges st
 words through sizes and depths; they show where one font fails, not which property failed, so they do
 not carry over to Thai, Chinese or symbols. This tile steps the properties instead.
 
-Below the rows, each tile names how it was printed in one line: PETG, 0.4 nozzle, 0.1 mm layers, 4
-walls, and ironed or not ironed. The label is not part of the test: 1.8 mm semibold text raised
+Below the rows, each tile names how it was printed in two lines: PETG, 0.4 nozzle, 0.1 mm layers, 4
+walls, and its ironing (inset and flow, or no ironing). The label is not part of the test: 1.8 mm semibold text raised
 0.4 mm on a 0.4 mm strip, its top under the test face, so topmost-only ironing still irons the test face.
 Each tile is about 45 x 49 x 1.0 mm.
 

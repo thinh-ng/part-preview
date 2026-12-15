@@ -179,9 +179,11 @@ def render_png(meshes, size, colour, plate=False):
 # per tile: name, label, per-object settings. Stock ironing (fdm_process_common): flow 10%, inset 0.21 mm.
 # owner: one file; the third tile irons with a wider inset, which keeps the ironing pass off every groove
 # edge, where its extra plastic spilled into the coin holder's letters
-TILES = [("ironed", "ironed", {}), ("not ironed", "not ironed", {"ironing_type": "no ironing"}),
-         ("ironed, inset 0.5", "iron inset 0.5", {"ironing_inset": "0.5"})]
-PREFIX = f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, {PRINT_OVERRIDES['wall_loops']} walls, "
+TILES = [("ironed", "ironing inset 0.21 mm, flow 10%", {}),
+         ("not ironed", "no ironing", {"ironing_type": "no ironing"}),
+         ("ironed, inset 0.5", "ironing inset 0.5 mm, flow 10%", {"ironing_inset": "0.5"})]
+# owner: each tile names its filament, print settings and ironing, the ironing on a line of its own
+PREFIX = f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, {PRINT_OVERRIDES['wall_loops']} walls\n"
 tiles = [(name, mesh_of(engrave_tile.tile(PREFIX + text)), extra) for name, text, extra in TILES]
 width = max(mesh.extents[0] for _, mesh, _ in tiles)
 span = len(tiles) * width + (len(tiles) - 1) * GAP
