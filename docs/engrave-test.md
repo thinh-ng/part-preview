@@ -14,8 +14,8 @@ corner is top left.
 
 Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and IRONED or
 NO IRON. The label is not part of the test: 2.5 mm text raised 0.4 mm on a 0.8 mm strip, its top under the
-test face, so topmost-only ironing still irons the test face. Each tile is 62 x 98 x 1.8 mm, thin to save
-filament: the deepest groove is 1.0 mm, over a 0.8 mm floor.
+test face, so topmost-only ironing still irons the test face. Each tile is 62 x 98 x 1.4 mm, thin to save
+filament: the deepest groove is 0.7 mm, the holders' depth, over a 0.7 mm floor.
 
 ```
 Row  Property                                   Values, left to right
@@ -27,8 +27,8 @@ E    comb: 3 grooves and 2 ribs, all one width  0.4 0.5 0.6 0.7 0.8 1.0 mm
 F    island in a 1 mm groove ring, diameter     0.4 0.6 0.8 1.0 1.2 1.5 2.0 2.5 mm
 G    round hole, diameter                       0.4 0.5 0.6 0.8 1.0 1.2 1.5 2.0 mm
 H    V groove, tip angle                        10 15 20 30 45 60°
-I    0.8 mm groove, depth                       0.3 0.5 0.7 1.0 mm
-J-L  sample text 3, 4, 5 mm tall                Ag8@  ไทย  書鬱  あ€
+I    0.8 mm groove, depth                       0.3 0.4 0.5 0.7 mm
+J-L  sample text 2.5, 3, 4 mm tall                Ag8@  ไทย  書鬱  あ€
 ```
 
 Rows A to H are engraved 0.7 mm, the coin holder's depth. The sample text checks the rules on real

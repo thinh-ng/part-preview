@@ -14,7 +14,7 @@ from shapely.ops import unary_union
 
 LAYER = 0.10                    # owner's 0.1 mm layers
 RECESS = 7 * LAYER              # the coin holder's engraving depth
-THICK = 1.8                     # owner: thin to save filament; deepest groove 1.0 mm plus a 0.8 mm floor
+THICK = 1.4                     # owner: thin to save filament; deepest groove 0.7 mm (the holders' depth) on a 0.7 mm floor
 PITCH = 6.0                     # column spacing, room for the largest feature
 ROW = 6.5
 LINE = 4.0                      # groove length
@@ -42,10 +42,10 @@ ROWS = [
     ("F", "island in a 1 mm groove ring (diameter)", "island", [0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5]),
     ("G", "round hole (diameter)", "hole", [0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0]),
     ("H", "V groove, tip angle (degrees)", "wedge", [10, 15, 20, 30, 45, 60]),
-    ("I", "0.8 mm groove, depth", "depth", [0.3, 0.5, 0.7, 1.0]),
-    ("J", "sample text, 3 mm tall", "text", 3.0),
-    ("K", "sample text, 4 mm tall", "text", 4.0),
-    ("L", "sample text, 5 mm tall", "text", 5.0),
+    ("I", "0.8 mm groove, depth", "depth", [0.3, 0.4, 0.5, 0.7]),
+    ("J", "sample text, 2.5 mm tall", "text", 2.5),
+    ("K", "sample text, 3 mm tall", "text", 3.0),
+    ("L", "sample text, 4 mm tall", "text", 4.0),
 ]
 SIZE = (62.0, 2 * 5.0 + len(ROWS) * ROW + LABEL_BAND)
 
