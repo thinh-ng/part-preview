@@ -70,7 +70,7 @@ STYLE = {
                 rims={"25": 2.1, "5": 1.8, "1": 1.4, "10": 1.4},
                 front=FRONT.index("Animal"), back=BACK.index("None"),
                 labels=LABELS.index("Moved out"),
-                test_coin=1,    # the dime: smallest coin, untested size
+                test_coin="1",    # owner: test the 1 cent
                 test_values=dict(rim_overhang=80.0)),
     # as Taiwan; rims from the printed Thai cradle of the nearest size. owner: 福 brushed in the middle
     # 角 needs the regular weight at 5 mm to keep the strokes inside it
@@ -161,7 +161,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     overhang = math.radians(float(p["rim_overhang"]))
     count = {k: c["n"] for k, c in COINS.items()}
     if "test_n" in p:   # the test piece holds fewer of the tested coin; the slot fits its stack, as in the holder
-        tested = (min if int(p["test_coin"]) else max)(COINS, key=lambda k: COINS[k]["d"])
+        tested = _tested_key(COINS, p["test_coin"])
         count = {k: int(p["test_n"]) if k == tested else 0 for k in COINS}
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
     slot = _on_layer(max(stack.values()) + STACK_CLEAR)
@@ -855,8 +855,16 @@ def _check_layout(cs: list[dict], size: dict) -> None:
             raise ValueError("stack taller than the slot")
 
 
+def _tested_key(coins: dict, choice) -> str:
+    """test_coin: a coin's key, or 0 for the largest coin and 1 for the smallest."""
+    if isinstance(choice, str):
+        return choice
+    return (min if int(choice) else max)(coins, key=lambda k: coins[k]["d"])
+
+
 def _tested(cs: list[dict], p: dict) -> dict:
-    return (min if int(p["test_coin"]) else max)(cs, key=lambda c: c["r"])
+    key = _tested_key({c["key"]: dict(d=2 * c["r"]) for c in cs}, p["test_coin"])
+    return next(c for c in cs if c["key"] == key)
 
 
 def _test_cradle(solid: mf.Manifold, c: dict, size: dict) -> mf.Manifold:
@@ -874,7 +882,7 @@ def test_overlaps(p: dict) -> list[float]:
 
 
 def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
-    """The largest (test_coin 0) or smallest (1) coin's cradle with no engraving, in print orientation."""
+    """The tested coin's cradle (STYLE test_coin) with no engraving, in print orientation."""
     p = _values(p)
     pieces = []
     for o in test_overlaps(p):
