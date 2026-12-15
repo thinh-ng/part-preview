@@ -189,11 +189,16 @@ def with_support_filament(settings, petg):
     settings["flush_volumes_matrix"] = ["0", "280", "280", "0"] * 2
     settings["flush_volumes_vector"] = settings["flush_volumes_vector"][:1] * 4
     settings["different_settings_to_system"] = settings["different_settings_to_system"] + [""]
-    settings["support_filament"] = "2"
+    # owner: a smaller prime tower. The support body prints in PETG from nozzle 1 and only its contact layers
+    # (2 top, 2 bottom) in PLA, so nozzles switch on a few layers instead of every support layer; a 35 mm tower
+    # (60 by default) primes the same 45 mm³ per switch in less footprint
+    settings["support_filament"] = "1"
     settings["support_interface_filament"] = "2"
+    settings["prime_tower_width"] = "35"
     # Bambu Studio keeps only the process values listed as changed and takes the rest from the preset
     changed = set(settings["different_settings_to_system"][0].split(";")) - {""}
-    settings["different_settings_to_system"][0] = ";".join(sorted(changed | {"support_filament", "support_interface_filament"}))
+    settings["different_settings_to_system"][0] = ";".join(
+        sorted(changed | {"support_filament", "support_interface_filament", "prime_tower_width"}))
     return settings
 
 
