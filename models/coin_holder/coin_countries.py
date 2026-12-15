@@ -44,5 +44,6 @@ def strings() -> list[tuple[str, str | None]]:
     """Every text the holder cuts, with the country's font (None: the baker's default), for the glyph baker."""
     out = []
     for c in COUNTRIES.values():
-        out += [(s, c.get("font")) for s in [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]]
+        out += [(s, c.get("font")) for s in [label(c, k) for k in c["coins"]] + list(c["coins"])
+                + [c["sign"], c["name"], c["native"]]]
     return out

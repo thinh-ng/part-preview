@@ -23,7 +23,7 @@ NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
 FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
-LABELS = ["Under each coin", "Moved out", "Sign at the ends"]
+LABELS = ["Under each coin", "Moved out"]
 # owner: the only choice in the preview is the country; the other values live here
 DEFAULTS = dict(
     country=0,       # Thailand
@@ -42,12 +42,13 @@ STYLE = {
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
     # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
-    # owner: the text matters less than a narrow plate: no per-coin labels, ฿ at the ends, nothing on the back
+    # owner: the text matters less than a narrow plate, but each cradle keeps its number: numbers without the
+    # sign, moved out to the ends; nothing on the back
     "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("None"),
-                     labels=LABELS.index("Sign at the ends"), test_coin=0),   # test print: the largest coin's cradle
+                     labels=LABELS.index("Moved out"), label_sign=0, test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
@@ -57,9 +58,10 @@ STYLE = {
     # grooves were under 0.8 mm (2 line widths); widened 0.15 mm per side, 2 % are
     "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
-                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small), 元 at the ends
+                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small), numbers
+                   # without the sign at the ends
                    front=FRONT.index("Landmark"), back=BACK.index("None"),
-                   labels=LABELS.index("Sign at the ends"),
+                   labels=LABELS.index("Moved out"), label_sign=0,
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
 }
@@ -97,8 +99,7 @@ RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim e
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
-                                # neighbours, for the motif
-SIGN_H = 10.0                   # design choice: largest currency sign at the plate ends
+                                # neighbours, for the motif and the labels
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
 LABEL_H = 4.0                   # owner: smaller labels narrow the middle; bolder strokes (label_weight) keep 4 mm
                                 # readable, which at plain weight was hard to read on granite PETG
@@ -162,7 +163,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2) - RADIAL_CLEAR
             e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
             lever = min(arm_len, by + mid * max_sweep)
-            cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
+            cradle = dict(key=k, label=label(land, k), label_sign=int(p["label_sign"]), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
                           overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim,
@@ -604,7 +605,7 @@ def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], 
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
-        mark = Mark(_text_rings(c["label"], LABEL_H))
+        mark = Mark(_text_rings(c["label"] if c["label_sign"] else c["key"], LABEL_H))
         scale = LABEL_H / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
         y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
@@ -629,7 +630,7 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
              bare: bool = False) -> tuple[list, list, dict]:
     """Rings cut into the front and back faces, and the size each motif ended up."""
     region = _keep_out(cs, size)
-    labels = _marks(cs, size, land)
+    labels = _labels(cs, size["label_shift"])
     spine_y = _spine_y(cs)
     info, front_rings = {}, ([] if bare else [r for rings, _ in labels for r in rings])
     front_region = region.difference(unary_union([h.buffer(MOTIF_MARGIN) for _, h in labels]))
@@ -654,20 +655,6 @@ def recesses(cs: list[dict], size: dict, land: dict, front: str, back: str,
     return front_rings, back_rings, info
 
 
-def _end_signs(cs: list[dict], size: dict, land: dict) -> list[tuple[list[np.ndarray], object]]:
-    """The currency sign at each end of the plate, as large as the end's free face allows."""
-    mark, region, y = Mark(_text_rings(land["sign"], 10)), _keep_out(cs, size), _spine_y(cs)
-    out = []
-    for side in (-1, 1):
-        s, x = max((_fit(mark, region, side * x, y, SIGN_H), x) for x in np.arange(size["length"] / 4, size["length"] / 2, 0.5))
-        out.append((mark.placed(s, side * x, y), mark.hull(s, side * x, y)))
-    return out
-
-
-def _marks(cs: list[dict], size: dict, land: dict) -> list[tuple[list[np.ndarray], object]]:
-    return _end_signs(cs, size, land) if size.get("ends") else _labels(cs, size["label_shift"])
-
-
 def _label_shift(cs: list[dict], size: dict, placement: int) -> float | None:
     """Smallest shift towards the ends at which every label clears the cavities and slits; moved in, the labels
     leave no room for the front motif."""
@@ -690,17 +677,11 @@ def _facing_gap(cs: list[dict]) -> float:
 def layout(p: dict) -> tuple[list[dict], dict]:
     """Narrowest plate whose labels clear every cavity and slit, with room for the back motif at BACK_MIN_H."""
     chosen = _motif(country(p), BACK[int(p["back"])])
-    if int(p["labels"]) == LABELS.index("Sign at the ends"):   # no per-coin labels: the facing gap alone sets it
-        for step in range(-40, 40):
-            cs, size = cradles(p, extra=0.5 * step)
-            if _facing_gap(cs) >= FACING_GAP:
-                size.update(label_shift=0.0, ends=True)
-                return cs, size
     labels_fit = False
     # a shifted label no longer sits where the facing cavities come closest, so the middle can go below 2 labels
     for step in range(-40 if int(p["labels"]) else 0, 40):
         cs, size = cradles(p, extra=0.5 * step)
-        if _facing_gap(cs) < TAB:   # facing cradles keep the plastic neighbours keep
+        if _facing_gap(cs) < FACING_GAP:
             continue
         shift = _label_shift(cs, size, int(p["labels"]))
         labels_fit = shift is not None
@@ -735,7 +716,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     cut = []
     t, weight = size["thick"], float(p["weight"])
     if front:   # labels and motif widened apart: the labels are smaller and need more
-        labels = mf.CrossSection([r for rings, _ in _marks(cs, size, country(p)) for r in rings],
+        labels = mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"]) for r in rings],
                                  mf.FillRule.EvenOdd)
         face = mf.CrossSection.batch_boolean(
             [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"])),
