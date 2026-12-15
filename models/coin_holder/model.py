@@ -99,7 +99,7 @@ RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
 SINGLE_CATCH = 0.4              # design choice: a lone coin tilted as far as its slot allows still meets each bump
                                 # by this; a lone 1¢ at 0.11 and a 2฿ at ~0.25 shook out of printed holders
 SEP_T = 0.6                     # owner: separator tabs splitting a slot too tall for a lone coin
-SEP_REACH = 1.0                 # design choice: how far the tabs reach over the coin's edge
+SEP_REACH = 0.6                 # design choice: over the coin edge; a coin under the tabs tilts ~8°, its edge moves in <0.1 mm
 SEP_ROUND = SEP_T / 2           # owner: flat tabs, only the edge over the coin rounded so it isn't sharp
 SEP_TAB, SEP_GAP = 2.0, 1.0     # design choice: short tabs with gaps bend freely, so they add nothing to the snap
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
