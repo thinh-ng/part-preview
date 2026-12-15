@@ -96,7 +96,12 @@ LAYER = 0.10                    # owner: 0.1 mm layers for a fine finish
 LOOSE_FIT = 0.30                # tolerances.json loose_fit (measured: false): coin free in its cavity
 HOLE_SHRINK = 0.15              # tolerances.json hole_shrink (measured: false)
 RADIAL_CLEAR = LOOSE_FIT + HOLE_SHRINK / 2
-SINGLE_CATCH = 0.4             # design choice: a lone coin tilted as far as its slot allows still meets each bump by this; the 2฿ at ~0.25 shook out
+SINGLE_CATCH = 0.4              # design choice: a lone coin tilted as far as its slot allows still meets each bump
+                                # by this; a lone 1¢ at 0.11 and a 2฿ at ~0.25 shook out of printed holders
+SEP_T = 0.6                     # owner: separator tabs splitting a slot too tall for a lone coin
+SEP_REACH = 1.0                 # design choice: how far the tabs reach over the coin's edge
+SEP_OVERHANG = 80.0             # tab underside from vertical: the test cradle's top rim printed clean at 80° unsupported
+SEP_TAB, SEP_GAP = 2.0, 1.0     # design choice: short tabs with gaps bend freely, so they add nothing to the snap
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -159,6 +164,45 @@ def _tilt_slot(d: float, t: float, overlap: float) -> float:
     return d * math.sin(lo) + t * math.cos(lo)
 
 
+def _sep_drop(reach: float) -> float:
+    """How far the tab underside sinks below its tip over `reach` towards the wall."""
+    return reach / math.tan(math.radians(SEP_OVERHANG))
+
+
+def _slot_and_separators(coins: dict, count: dict, overlap: float) -> tuple[float, dict]:
+    """The holder's slot height, and for each coin whose slot is too tall for a lone coin, the height above the floor
+    of its separator tabs' tip underside. Tabs split the stack so each part is short enough; every count is kept."""
+    sep_room = _on_layer(_sep_drop(SEP_REACH) + LAYER) + SEP_T   # the underside sinks to the coin edge, plus a layer
+    seps: dict = {}
+    while True:
+        need = []
+        for k, c in coins.items():
+            n, t = count[k], c["t"]
+            need.append(n * t + STACK_CLEAR if k not in seps else n * t + 2 * STACK_CLEAR + sep_room)
+        slot = _on_layer(max(need))
+        added = False
+        for k, c in coins.items():
+            limit = _tilt_slot(c["d"], c["t"], overlap)
+            if slot <= limit + 1e-9:
+                continue
+            n, t = count[k], c["t"]
+            fits = []
+            for lower in range(1, n):
+                tip = _on_layer(lower * t + STACK_CLEAR + _sep_drop(SEP_REACH))
+                upper = slot - tip - SEP_T
+                if tip <= limit and upper <= limit and upper >= (n - lower) * t + STACK_CLEAR - 1e-9:
+                    fits.append((abs(tip - upper), tip))
+            if not fits:
+                if k in seps:
+                    raise ValueError(f"no separator height keeps a lone {k} coin from tilting out; fewer coins")
+                seps[k] = None
+                added = True
+                continue
+            seps[k] = min(fits)[1]
+        if not added:
+            return slot, {k: z for k, z in seps.items() if z is not None}
+
+
 def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     """Every cradle with its 2D centre, radii, bump position and heights, plus the overall plate size."""
     land = country(p)
@@ -171,14 +215,8 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     lip, skin = float(p["lip_bottom"]), float(p["top_skin"])
     overhang = math.radians(float(p["rim_overhang"]))
     count = {k: c["n"] for k, c in COINS.items()}
-    if "test_n" in p:   # the test piece holds fewer of the tested coin; the slot fits its stack, as in the holder
-        tested = _tested_key(COINS, p["test_coin"])
-        count = {k: int(p["test_n"]) if k == tested else 0 for k in COINS}
-    if "test_n" not in p:   # every stack shrinks to fit under the tallest slot a lone coin cannot tilt out of
-        cap = min(_tilt_slot(c["d"], c["t"], y_ov) for c in COINS.values())
-        count = {k: min(count[k], int((cap - STACK_CLEAR) / c["t"])) for k, c in COINS.items()}
     stack = {k: count[k] * c["t"] for k, c in COINS.items()}
-    slot = _on_layer(max(stack.values()) + STACK_CLEAR)
+    slot, seps = _slot_and_separators(COINS, count, y_ov)
     slope_h = _on_layer((RADIAL_CLEAR + rim) / math.tan(overhang))   # top rim underside
     out = {}
     for k, c in COINS.items():
@@ -201,7 +239,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
                           overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim_k,
-                          lip_bottom=lip, top_skin=skin)
+                          lip_bottom=lip, top_skin=skin, sep_z=seps.get(k))
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
             ov = round(ov - 0.1, 2)
@@ -653,6 +691,36 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
     return _placed_solid(c, out)
 
 
+def _separator(c: dict, size: dict) -> mf.Manifold | None:
+    """Tabs round the U wall at c["sep_z"], each a short arc so the row bends with the flexing wall and adds no push.
+    The underside sinks from the tip towards the wall at SEP_OVERHANG, so the tabs print without support."""
+    if c.get("sep_z") is None:
+        return None
+    r, rc, tip = c["r"], c["rc"], c["r"] - SEP_REACH
+    y_end = c["by"] - BUMP_R - 0.3   # stop short of the bumps
+    ring = Point(0, 0).buffer(rc + 0.05, quad_segs=32).difference(Point(0, 0).buffer(tip, quad_segs=32))
+    ring = ring.intersection(shp_box(-rc - 1, -rc - 1, rc + 1, y_end))
+    step, half_gap = (SEP_TAB + SEP_GAP) / r, SEP_GAP / r / 2
+    gaps = []
+    for k in range(int(math.pi / step) + 2):   # a tab centred at the back, gaps every SEP_TAB + SEP_GAP round the arc
+        for hand in (1, -1):
+            g = -math.pi / 2 + hand * (SEP_TAB / r / 2 + half_gap + k * step)
+            gaps.append(Polygon([(0, 0)] + [((rc + 2) * math.cos(g + d), (rc + 2) * math.sin(g + d))
+                                            for d in np.linspace(-half_gap, half_gap, 4)]))
+    tabs = ring.difference(unary_union(gaps))
+    floor = size["lip_bottom"] + c["raise_floor"]
+    z_tip = floor + c["sep_z"]
+    parts = [_to_cs(tabs).extrude(SEP_T).translate([0, 0, z_tip])]
+    for i in range(int(math.ceil(_sep_drop(rc - tip) / LAYER))):   # the sloped underside, layer by layer
+        inner = tip + (i + 1) * LAYER * math.tan(math.radians(SEP_OVERHANG))
+        if inner >= rc:
+            break
+        layer = tabs.difference(Point(0, 0).buffer(inner, quad_segs=32))
+        if not layer.is_empty:
+            parts.append(_to_cs(layer).extrude(LAYER).translate([0, 0, z_tip - (i + 1) * LAYER]))
+    return _placed_solid(c, mf.Manifold.batch_boolean(parts, mf.OpType.Add))
+
+
 def _bumps_2d(c: dict):
     """Both bumps in plan: the round bumps, blended into the wall face behind them by BUMP_FUSE, inside the edge."""
     channel = _u_2d(c["rc"], c["e"] + 1)
@@ -835,6 +903,9 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _body(cs, size)
     solid = _checked(solid - mf.Manifold.batch_boolean([_cavity(c, size) for c in cs], mf.OpType.Add))
     solid = _checked(solid + mf.Manifold.batch_boolean([_bumps(c, size) for c in cs], mf.OpType.Add))
+    seps = [m for m in (_separator(c, size) for c in cs) if m is not None]
+    if seps:
+        solid = _checked(solid + mf.Manifold.batch_boolean(seps, mf.OpType.Add))
     slits = unary_union([_slit_2d(c) for c in cs])
     solid = _checked(solid - _to_cs(slits).extrude(size["thick"] + 2).translate([0, 0, -1]))
     solid = _round_mouths(solid, cs, size)
@@ -888,7 +959,7 @@ def _test_cradle(solid: mf.Manifold, c: dict, size: dict) -> mf.Manifold:
     return _checked(solid ^ block)
 
 
-TEST_COINS = 2   # owner: 2 coins are enough in the test cradle; keeps it thin
+# owner: the test cradle is cut from the full-height holder; 2 coins hid a lone coin tilting out of a tall slot
 
 
 def test_overlaps(p: dict) -> list[float]:
@@ -900,7 +971,7 @@ def test_pieces(p: dict) -> list[tuple[str, mf.Manifold]]:
     p = _values(p)
     pieces = []
     for o in test_overlaps(p):
-        q = dict(p, overlap=o, front=0, back=0, test_n=TEST_COINS, bare=1)
+        q = dict(p, overlap=o, front=0, back=0, bare=1)
         if "test_rims_from" in p:
             q["rims"] = {c["key"]: c["rim"] for c in cradles(dict(q, **p["test_rims_from"]))[0]}
         q.update(p.get("test_values", {}))
@@ -939,7 +1010,7 @@ def stats(p):
                                              f"rim {c['rim']:.1f} mm, wall strain {strain:.2f}% ({flag})")
     out.update({k: v for k, v in info.items() if isinstance(v, str)})
     out["bump press"] = f"{float(p['preload']):.2f} mm on a seated coin, pushing it into the U"
-    test = _tested(cradles(dict(p, test_n=TEST_COINS))[0], p)
+    test = _tested(cradles(p)[0], p)
     out["test cradle"] = f"{test['overlap']:.2f} mm overlap"
     out["starting values"] = "loose_fit 0.30, hole_shrink 0.15 (not measured)"
     return out

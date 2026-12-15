@@ -67,24 +67,20 @@ A lone coin in a tall slot tilts until it touches the floor and the top rim. Til
 across the mouth, so the bumps catch less of it. The printed USA holder (10.0 mm slot) dropped a lone
 1¢, caught by about 0.11 mm, and the printed Thai holder dropped a lone 2฿.
 
-`SINGLE_CATCH` (0.4 mm) sets the tallest slot: each holder's slot is the lowest any of its coins needs,
-and every stack shrinks to fit it. The test cradle can't show this; its slot fits 2 coins.
+Each coin has a tallest slot in which a lone coin still meets each bump by `SINGLE_CATCH` (0.4 mm).
+A slot taller than that gets one row of separator tabs (`SEP_T` 0.6 mm) part way up, splitting it into
+two short slots, so every count is kept and the holder grows about 1 mm. The tabs are short arcs with
+gaps, so they bend with the flexing wall and add nothing to the snap. Their underside slopes at 80°,
+like the test cradle's top rim, so they print without support.
 
-```
-Holder     Thickness   Coins per slot
-Thailand   9.8 mm      10฿ 3, 5฿ 3, 2฿ 4, 1฿ 4
-Taiwan     9.7 mm      50 3, 10 4, 5 5, 1 5
-USA        9.4 mm      25¢ 4, 5¢ 3, 1¢ 5, 10¢ 5
-China      10.6 mm     1元 4 + 4, 5角 5, 1角 5
-```
+The test cradle is cut from the full-height holder with its separator. A 2-coin test slot hid this.
 
 ## Test cradle
 
-Plate 1 of each print file holds one cradle cut from the holder, sized for two coins
-([`test_pieces`](model.py)): the 10 baht for Thailand, the NT$1 for Taiwan, the
-coin whose fit is most at risk. Its slot fits two of the tested coin. A slot sized for another coin
-leaves the stack loose: an NT$1 test once had a slot for two NT$50, 1.9 mm too tall, and the coins
-tilted and jammed.
+Plate 1 of each print file holds one cradle cut from the full-height holder, with its full coin count
+and separator ([`test_pieces`](model.py)): the 10 baht for Thailand, the NT$1 for Taiwan, the 1¢ for the
+USA, the 1 jiao for China. Test it with one coin as well as a full stack: a 2-coin test slot once hid a
+lone coin tilting out of the tall holder slot.
 
 The test prints without support. On the Taiwan test the top rim's underside slopes 80° from vertical
 so it prints over air; the holder keeps a flat underside and prints on support. The slope thickens the
