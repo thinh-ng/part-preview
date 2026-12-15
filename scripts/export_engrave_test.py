@@ -1,8 +1,7 @@
-"""Export the engrave test as a Bambu Studio 3MF: two identical tiles on one plate, the left ironed and the
-right not. The tile is in engrave_tile.py; what each row tests is in docs/engrave-test.md.
+"""Export the engrave test as a Bambu Studio 3MF: three identical tiles on one plate: ironed, not
+ironed, and ironed with a 0.5 mm ironing inset. The tile is in engrave_tile.py; what each row tests is in docs/engrave-test.md.
 
-    python scripts/export_engrave_test.py            ironed and not ironed
-    python scripts/export_engrave_test.py ironing    one ironed tile with a wider ironing inset
+    python scripts/export_engrave_test.py
 """
 import json
 import os
@@ -178,17 +177,12 @@ def render_png(meshes, size, colour, plate=False):
 
 
 # per tile: name, label, per-object settings. Stock ironing (fdm_process_common): flow 10%, inset 0.21 mm.
-SETS = {
-    "": [("ironed", "ironed", {}), ("not ironed", "not ironed", {"ironing_type": "no ironing"})],
-    # owner: one ironed tile against the default; inset keeps the ironing pass off every groove edge, where its
-    # extra plastic spilled into the coin holder's letters
-    "ironing": [("inset 0.5", "ironing inset 0.5 mm, flow 10%", {"ironing_inset": "0.5"})],
-}
-SET = sys.argv[1] if len(sys.argv) > 1 else ""
-PREFIX = f"PETG, {PRINT_OVERRIDES['layer_height']} layer, "   # owner: the tile names its filament and print settings
-if not SET:
-    PREFIX = f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, {PRINT_OVERRIDES['wall_loops']} walls, "
-tiles = [(name, mesh_of(engrave_tile.tile(PREFIX + text)), extra) for name, text, extra in SETS[SET]]
+# owner: one file; the third tile irons with a wider inset, which keeps the ironing pass off every groove
+# edge, where its extra plastic spilled into the coin holder's letters
+TILES = [("ironed", "ironed", {}), ("not ironed", "not ironed", {"ironing_type": "no ironing"}),
+         ("ironed, inset 0.5", "iron inset 0.5", {"ironing_inset": "0.5"})]
+PREFIX = f"PETG, 0.4 nozzle, {PRINT_OVERRIDES['layer_height']} layer, {PRINT_OVERRIDES['wall_loops']} walls, "
+tiles = [(name, mesh_of(engrave_tile.tile(PREFIX + text)), extra) for name, text, extra in TILES]
 width = max(mesh.extents[0] for _, mesh, _ in tiles)
 span = len(tiles) * width + (len(tiles) - 1) * GAP
 parts = [(name, mesh, BED / 2 - span / 2 + width / 2 + k * (width + GAP), BED / 2) for k, (name, mesh, _) in enumerate(tiles)]
@@ -276,7 +270,7 @@ files["[Content_Types].xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types 
                                 '<Default Extension="png" ContentType="image/png"/>'
                                 '<Default Extension="config" ContentType="text/xml"/></Types>')
 
-OUT = HERE.parent / "prints" / "engrave-test" / f"engrave-test{'-' + SET if SET else ''}.3mf"
+OUT = HERE.parent / "prints" / "engrave-test" / "engrave-test.3mf"
 OUT.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
     for name, data in files.items():

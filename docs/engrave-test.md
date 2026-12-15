@@ -2,8 +2,8 @@
 
 A tile that finds which engraved top-face detail prints clean, so text and symbols in any script can
 be sized from it without test-printing each design. `scripts/engrave_tile.py` draws the tile and
-`scripts/export_engrave_test.py` writes `prints/engrave-test/engrave-test.3mf`: two identical tiles on
-one plate, the left ironed and the right not, with the coin holder's top-face settings (0.1 mm layers,
+`scripts/export_engrave_test.py` writes `prints/engrave-test/engrave-test.3mf`: three identical tiles on
+one plate (ironed, not ironed, and ironed with a wider inset), with the coin holder's top-face settings (0.1 mm layers,
 4 walls, arachne, PETG).
 
 Text breaks down into a few properties, and a design fails at the first one it goes under: a stroke is
@@ -50,10 +50,9 @@ walls, and ironed or not ironed. The label is not part of the test: 1.8 mm semib
 0.4 mm on a 0.4 mm strip, its top under the test face, so topmost-only ironing still irons the test face.
 Each tile is about 45 x 49 x 1.0 mm.
 
-`python scripts/export_engrave_test.py ironing` writes `engrave-test-ironing.3mf`: one ironed tile with
-the ironing inset at 0.5 mm (stock 0.21 mm, flow 10% unchanged), to compare with the stock ironed tile.
-The inset keeps the ironing pass that far from every edge, grooves included, so its extra plastic does not
-spill into narrow grooves.
+The third tile irons with the ironing inset at 0.5 mm (stock 0.21 mm, flow 10% unchanged). The inset keeps
+the ironing pass that far from every edge, grooves included, so its extra plastic does not spill into
+narrow grooves.
 
 ## Not covered
 
