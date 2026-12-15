@@ -127,6 +127,7 @@ SIGN_BAR = 0.5                  # design choice: width of the ฿ or ¢ bar and 
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
                                 # neighbours, for the motif and the labels
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
+PLATE_SIZE = (81.7, 45.1)       # owner: every country's holder one size, the largest (Taiwan); thickness still follows the slots
 LABEL_H = 4.0                   # owner: smaller labels narrow the middle; bolder strokes (label_weight) keep 4 mm
                                 # readable, which at plain weight was hard to read on granite PETG
 FRONT_H = 14.3                  # owner: the elephant at this height is fine
@@ -253,8 +254,12 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
     pitch = max(out[a]["xs"] + out[b]["xs"] + TAB for a, b in (TOP_SIDE, BOTTOM_SIDE))
     label_h = float(p.get("label_h", LABEL_H))
     spine = 2 * label_h + 3 * MOTIF_MARGIN + extra     # two label lines between facing cavities
-    width = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE)) + spine
-    length = pitch + 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
+    depths = max(out[a]["depth"] + out[b]["depth"] for a, b in zip(TOP_SIDE, BOTTOM_SIDE))
+    spine = max(spine, PLATE_SIZE[1] - depths)         # spare width goes between facing cradles
+    width = depths + spine
+    ends = 2 * max(out[k]["xs"] for k in (TOP_SIDE[0], BOTTOM_SIDE[0], TOP_SIDE[1], BOTTOM_SIDE[1])) + 2 * END
+    pitch = max(pitch, PLATE_SIZE[0] - ends)           # spare length goes between the left and right cradles
+    length = pitch + ends
     thick = _on_layer(lip + slot + slope_h + skin)
     for side, keys, sign in (("top", TOP_SIDE, 1), ("bottom", BOTTOM_SIDE, -1)):
         for i, k in enumerate(keys):

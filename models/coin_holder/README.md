@@ -117,6 +117,11 @@ facing cradles, from one cradle's cavity and slits to the other's, is 6 mm, a li
 kept between neighbouring cradles. Each cradle keeps its label (value and currency sign, 4 mm), the
 two of each end stacked beside their cradles; a motif sits in the middle, and the bottom face is plain.
 
+All four holders share one length and width, the largest country's: 81.7 x 45.1 mm (Taiwan). A smaller
+layout spreads its cradles apart to fill it: spare width goes between facing cradles, spare length
+between the left and right pairs. Thickness still follows each country's slots (11.9 to 12.6 mm),
+since a taller slot lets a lone coin tilt out and thicker rims change the snap.
+
 ```
 Country    Plate width                  Middle motif
 Thailand   43.8 mm (printed at 50.7)    elephant 11.2 mm
