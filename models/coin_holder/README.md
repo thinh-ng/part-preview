@@ -107,7 +107,7 @@ two of each end stacked beside their cradles; a motif sits in the middle, and th
 ```
 Country    Plate width                  Middle motif
 Thailand   43.8 mm (printed at 50.7)    elephant 11.2 mm
-Taiwan     45.1 mm (printed at 49.1)    Formosan black bear 12.5 mm (臺灣 would be under 5 mm, too small)
+Taiwan     45.1 mm (printed at 49.1)    Taipei 101 14.3 mm (臺灣 would be under 5 mm, too small)
 ```
 
 Neither width is printed yet.

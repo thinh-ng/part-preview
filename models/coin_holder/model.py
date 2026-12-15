@@ -57,8 +57,8 @@ STYLE = {
     # owner: the top text printed uneven, thin strokes closed under the top skin and ironing; labels widened
     "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
-                   # owner: narrow plate over text: the Formosan black bear in the middle (臺灣 too dense that small)
-                   front=FRONT.index("Animal"), back=BACK.index("None"),
+                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small)
+                   front=FRONT.index("Landmark"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
@@ -96,8 +96,6 @@ TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable i
 RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim edge (half its 1.0 mm) felt right
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
-PRINT_MIN = 0.6                 # design choice: about 1.5 line widths; narrower grooves or plastic between them
-                                # close or break off under the top skin and ironing
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
                                 # neighbours, for the motif and the labels
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
@@ -603,14 +601,6 @@ def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
     return face.offset(weight, mf.JoinType.Round, circular_segments=16) if weight else face
 
 
-def _printable(face: mf.CrossSection) -> mf.CrossSection:
-    """The motif as the printer can make it: grooves and the plastic between them under PRINT_MIN wide are dropped,
-    so the preview shows no detail the print would lose."""
-    r = PRINT_MIN / 2
-    face = face.offset(-r, mf.JoinType.Round, circular_segments=16).offset(r, mf.JoinType.Round, circular_segments=16)
-    return face.offset(r, mf.JoinType.Round, circular_segments=16).offset(-r, mf.JoinType.Round, circular_segments=16)
-
-
 def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
     """Each coin's label in the middle, its top cradle's above its bottom cradle's, `shift` mm along the length
     from below the coin: positive towards the ends, negative towards the middle."""
@@ -730,7 +720,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
         labels = mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"]) for r in rings],
                                  mf.FillRule.EvenOdd)
         face = mf.CrossSection.batch_boolean(
-            [_printable(_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"]))),
+            [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"])),
              _bolder(labels, float(p["label_weight"]))], mf.OpType.Add)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
