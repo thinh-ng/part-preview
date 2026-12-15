@@ -107,6 +107,7 @@ RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim e
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 ISLAND_MIN = 0.3                # design choice (mm²): plastic left inside a label's groove smaller than this prints as a speck
+SLIVER = 0.6                    # design choice: about 1.5 line widths; narrower surface between cuts does not print
 SIGN_BAR = 0.5                  # design choice: width of the ฿ or ¢ bar and how far it shows past the letter
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
                                 # neighbours, for the motif and the labels
@@ -407,9 +408,13 @@ def _taipei_101() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None) -> Mark:
+def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
+              islands: tuple[tuple[float, float, float], ...] = (),
+              fills: tuple[tuple[float, float, float], ...] = ()) -> Mark:
     """The parts of a layered SVG (absolute M, L, C, Z paths, painted in order) left showing in one colour.
-    recolour repaints paths by their index first, to drop or merge detail too fine to print."""
+    recolour repaints paths by their index first, to drop or merge detail too fine to print; islands (x, y, r in
+    SVG units) are left uncut, for detail drawn bigger than the SVG has it; fills (x, y, r) are cut, to close slivers
+    of surface pinched between strokes."""
     def outline(d: str) -> Polygon:
         toks, pts, cur, cmd, i = re.findall(r"[MLCZ]|-?\d+\.?\d*", d), [], None, None, 0
         while i < len(toks):
@@ -434,12 +439,15 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None) ->
     paths = [((recolour or {}).get(k, m.group(1).lower()), outline(m.group(2)))
              for k, m in enumerate(re.finditer(r'<path fill="(#[0-9a-fA-F]{6})" d="([^"]+)"', text))]
     shown = [g.difference(unary_union([h for _, h in paths[k + 1:]])) for k, (c, g) in enumerate(paths) if c == colour]
-    return Mark(shape=unary_union(shown))
+    shape = unary_union(shown + [Point(x, -y).buffer(r) for x, y, r in fills])
+    return Mark(shape=shape.difference(unary_union([Point(x, -y).buffer(r) for x, y, r in islands])))
 
 
-# owner's SVG, its dark layer. owner: no fine detail at the eye and the beak: the eye (path 7) is cut whole, the
-# nostril (6) dropped, the highlight on top of the beak (3) cut with the outline around it
-DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"}),
+# owner's SVG, its dark layer. owner: no fine detail at the beak, a big round pupil in the eye: the eye (path 7) is
+# cut whole around one round island, the nostril (6) dropped, the highlight on top of the beak (3) cut with the
+# outline around it
+DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"},
+                                            ((331, 138, 24),)),
             "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
@@ -672,6 +680,18 @@ def _label_mark(text: str, weight: float) -> Mark:
     return Mark([np.asarray(r) for r in face.to_polygons()])
 
 
+def _no_slivers(face: mf.CrossSection) -> mf.CrossSection:
+    """Surface enclosed by a motif's cuts and narrower than SLIVER cannot print and is cut too. Only that surface is
+    touched: the cut shapes and the motif's outline keep their corners (owner: rounding them made the animals ugly)."""
+    def area(ring):
+        return 0.5 * float(np.dot(ring[:, 0], np.roll(ring[:, 1], -1)) - np.dot(ring[:, 1], np.roll(ring[:, 0], -1)))
+    r = SLIVER / 2
+    outer = [np.asarray(q) for q in face.to_polygons() if area(np.asarray(q)) > 0]
+    surface = mf.CrossSection(outer, mf.FillRule.Positive) - face
+    wide = surface.offset(-r, mf.JoinType.Round, circular_segments=16).offset(r, mf.JoinType.Round, circular_segments=16)
+    return face + (surface - wide)
+
+
 def _no_specks(face: mf.CrossSection) -> mf.CrossSection:
     """Plastic left inside a groove (a counter, such as the B's) that is too small to print is cut away."""
     def area(r):
@@ -800,7 +820,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
             return mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"], w) for r in rings],
                                    mf.FillRule.EvenOdd)
         face = mf.CrossSection.batch_boolean(
-            [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - label_face(0.0), float(p["top_weight"])),
+            [_no_slivers(_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - label_face(0.0), float(p["top_weight"]))),
              _no_specks(label_face(float(p["label_weight"])))], mf.OpType.Add)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
