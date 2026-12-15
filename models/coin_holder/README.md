@@ -98,19 +98,21 @@ fills the ฿ sign.
 ## Middle between facing cradles
 
 The plate's width is set by the strip between the cradles that face each other across the middle. The
-owner ranks a narrow plate above the text, so the plate narrows until either the labels no longer fit
-or the slits of facing cradles come within 5 mm of each other, the plastic kept between neighbouring
-cradles. The labels are 4 mm with the bolder strokes above (4 mm at plain weight was hard to read on
-granite PETG) and sit moved out towards the ends. The top motif is sized to whatever space is left.
+owner ranks a narrow plate above the text, within reason: the coins carry no per-coin labels, so each
+coin is known by the cradle it fits. The plate narrows until the plastic between facing cradles, from
+one cradle's cavity and slits to the other's, is 6 mm: a little more than the 5 mm kept between
+neighbouring cradles, which leaves room for the motif. The top face carries one motif in the middle
+and the currency sign at each end, each sized to the space left; the bottom face is plain.
 
 ```
-Country    Plate width   Set by                          Top motif          Back
-Thailand   39.3 mm       labels (was 51.3, then 49.3)    elephant 8.9 mm    nothing (was ประเทศไทย)
-Taiwan     44.6 mm       labels (was 49.1)               臺灣 8.8 mm        nothing
+Country    Plate width                            Middle motif           Ends
+Thailand   43.8 mm (printed at 50.7)              elephant 11.2 mm       ฿ 10 mm
+Taiwan     45.1 mm (printed at 49.1)              Taipei 101 14.3 mm     元 10 mm
 ```
 
-With the facing slits as the only limit, both plates could go to about 33 to 34 mm, which leaves no
-room for the two-line labels. Neither width is printed yet.
+The two-line labels, 4 or 5 mm tall, needed 10 mm or more between facing cradles. 臺灣 shrinks below
+5 mm at these widths, too small for its strokes, so Taiwan's middle motif is Taipei 101. Neither width
+is printed yet.
 
 ## Coin data
 
