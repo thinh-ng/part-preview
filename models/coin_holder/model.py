@@ -21,7 +21,7 @@ from coin_countries import COUNTRIES, label
 
 NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
-FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large", "Country outline"]
+FRONT = ["None", "Animal", "Landmark", "Currency sign", "Native name, large"]
 BACK = ["None", "Name + native name", "Name", "Animal", "Landmark", "Currency sign", "Native name, large"]
 LABELS = ["Under each coin", "Moved out"]
 # owner: the only choice in the preview is the country; the other values live here
@@ -63,17 +63,12 @@ STYLE = {
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
 }
-MIDDLE = ["Animal", "Country outline"]   # owner: compare the outline with the animal
-PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-          dict(key="middle", label="Middle motif", min=0, max=len(MIDDLE) - 1, step=1, default=0, options=MIDDLE)]
+PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
 
 def _values(p: dict) -> dict:
     p = {**DEFAULTS, **p}
-    q = {**STYLE[COUNTRY[int(p["country"])]], **p}
-    if "middle" in q:
-        q["front"] = FRONT.index(MIDDLE[int(q["middle"])])
-    return q
+    return {**STYLE[COUNTRY[int(p["country"])]], **p}
 
 
 # --- fixed values (mm); every value names its source ---
@@ -114,7 +109,6 @@ MOTIF_MARGIN = 1.2              # design choice: plain surface kept around cavit
 STRAIN_TARGET = 2.5             # design target (%) for the hand formula; FEA put the real strain at ~0.7x it,
                                 # PETG Basic breaks at 9.5 % (strength-check materials.json petg_basic)
 _GLYPHS = json.loads(pathlib.Path(__file__).with_name("coin_glyphs.json").read_text(encoding="utf-8"))
-_OUTLINES = json.loads(pathlib.Path(__file__).with_name("coin_outlines.json").read_text(encoding="utf-8"))["outlines"]
 SEG = 64                        # 0.02 mm chord error on the largest coin, well under a 0.42 mm line
 GRANITE = (0.58, 0.58, 0.60)
 
@@ -413,9 +407,6 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
         return land["landmark"], DRAWINGS[land["landmark"]]()
     if choice == "Currency sign":
         return land["sign"], Mark(_text_rings(land["sign"], 10))
-    if choice == "Country outline":
-        name = land["name"].title()
-        return f"{name} outline", Mark(shape=Polygon(_OUTLINES[name]))
     if choice == "Name":
         return land["name"], _stack_text([(land["name"], 5.2)], 0)
     if choice == "Native name, large":
