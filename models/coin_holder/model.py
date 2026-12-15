@@ -42,7 +42,7 @@ STYLE = {
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
     # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
-    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8,
+    "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("Native name, large"),
@@ -52,7 +52,9 @@ STYLE = {
     # labels moved out
     # owner: top and bottom rims 0.8 mm and even, no raised floor. Rim widths copy the printed Thai cradle of the
     # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
-    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8,
+    # owner: the top text printed uneven, thin strokes closed under the top skin and ironing: 75 % of 臺灣's
+    # grooves were under 0.8 mm (2 line widths); widened 0.15 mm per side, 2 % are
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    front=FRONT.index("Native name, large"), back=BACK.index("None"),
                    labels=LABELS.index("Moved out"),
@@ -692,8 +694,11 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     solid = _round_mouths(solid, cs, size)
     cut = []
     t, weight = size["thick"], float(p["weight"])
-    if front:   # printed on top, where thin strokes come out clean; boldness is for the bed side only
-        cut.append(mf.CrossSection(front, mf.FillRule.EvenOdd).extrude(RECESS + 1).translate([0, 0, t - RECESS]))
+    if front:
+        face = mf.CrossSection(front, mf.FillRule.EvenOdd)
+        if float(p["top_weight"]):
+            face = face.offset(float(p["top_weight"]), mf.JoinType.Round, circular_segments=16)
+        cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, -1]))
