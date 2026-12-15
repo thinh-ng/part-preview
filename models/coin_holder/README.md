@@ -84,6 +84,14 @@ PLA and PETG are about equally stiff (2680 and 2780 MPa), so the snap feels the 
 Bambu Studio does not reload a project when the file changes on disk. After a re-export, close the
 open project without saving and open the file again, or the old version is sliced.
 
+## Top text
+
+The text on the top face is engraved 0.7 mm deep under an ironed top skin. A groove narrower than about
+two line widths (0.84 mm) prints uneven: the top layers and the ironing partly close it. Thai text had
+8 % of its grooves under 0.8 mm and printed clean. 臺灣 and the 元 labels had 75 %, and some strokes
+came out covered, so Taiwan's top text is widened 0.15 mm per side, which leaves 2 %. Wider still
+merges the dense strokes of 灣.
+
 ## Coin data
 
 Diameters are the central banks' figures. Taiwan's thicknesses come from coin catalogues, not
