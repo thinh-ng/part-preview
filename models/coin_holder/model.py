@@ -64,8 +64,7 @@ STYLE = {
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
     # as Taiwan. Rim widths from the printed Thai cradle of the nearest size; the dime (17.91 mm) is smaller than
     # any printed coin and takes the narrowest printed rim, 1.4 mm (the bump needs 1.3)
-    # the eagle's outline strokes are 0.4-0.6 mm at 12 mm tall: widened 0.15 mm per side, none is under 0.8 mm
-    "USA": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.15,
+    "USA": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
                 rims={"25": 2.1, "5": 1.8, "1": 1.4, "10": 1.4},
                 front=FRONT.index("Animal"), back=BACK.index("None"),
                 labels=LABELS.index("Moved out"),
@@ -406,14 +405,55 @@ def _taipei_101() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-DRAWINGS = {"Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
+def _curve(segs: list) -> Polygon:
+    """Closed outline from cubic Béziers (four points) and corners (one point)."""
+    pts = []
+    for s in segs:
+        if len(s) == 4:
+            t = np.linspace(0, 1, 24)[:, None]
+            p0, p1, p2, p3 = (np.array(q) for q in s)
+            pts += [tuple(q) for q in (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3]
+        else:
+            pts.append(tuple(s))
+    return Polygon(pts).buffer(0)
+
+
+def _eagle() -> Mark:
+    """Bald eagle head facing left, mascot style: the white head left as surface inside a bold outline, the hooked
+    beak and the eye under an angry brow cut, spiky feathers at the back and the neck. About 30 x 30 units."""
+    head = _curve([
+        ((12.0, 20.6), (10.0, 23.6), (11.8, 27.0), (16.2, 28.0)),     # forehead
+        ((16.2, 28.0), (20.6, 29.0), (24.6, 27.6), (26.6, 24.8)),     # crown
+        (29.8, 24.6), (27.4, 22.4), (30.4, 20.6), (27.6, 19.2), (29.8, 16.2), (27.0, 15.6),
+        ((27.0, 15.6), (27.4, 11.0), (26.6, 6.6), (24.4, 3.0)),       # back of the neck
+        (24.6, -0.4), (21.8, 2.2), (20.4, -1.2), (18.6, 2.0), (16.6, -0.8), (15.6, 2.6), (13.4, 0.8),
+        ((13.4, 0.8), (13.0, 5.6), (12.0, 9.6), (13.4, 13.2)),        # throat
+    ])
+    beak = _curve([
+        ((14.6, 19.6), (10.6, 21.8), (4.6, 21.0), (2.2, 17.4)),       # top of the beak
+        ((2.2, 17.4), (0.6, 15.0), (0.8, 12.0), (2.4, 10.4)),         # hook
+        ((2.4, 10.4), (2.6, 12.4), (3.4, 13.8), (5.2, 14.4)),
+        ((5.2, 14.4), (8.4, 13.4), (11.6, 12.8), (14.6, 13.4)),       # lower beak
+        ((14.6, 13.4), (16.6, 14.8), (16.8, 18.2), (14.6, 19.6)),     # base, curving into the head
+    ])
+    silhouette = unary_union([head, beak])
+    outline = silhouette.difference(silhouette.buffer(-1.9))   # 0.9 mm at 14 mm tall
+    gape = LineString([(14.8, 16.0), (11.0, 16.4), (7.0, 16.0), (3.6, 14.6)]).buffer(0.65)
+    eye = _curve([((14.6, 22.6), (15.8, 24.0), (18.6, 24.2), (20.4, 22.6)),
+                  ((20.4, 22.6), (18.6, 21.2), (16.0, 21.0), (14.6, 22.6))])
+    pupil = Point(17.4, 22.6).buffer(0.8)
+    brow = Polygon([(13.2, 23.2), (16.4, 25.6), (21.6, 25.0), (22.6, 23.8), (17.6, 24.4)])
+    neck = [Polygon([(x, 0.8), (x + 1.4, 6.0 + k), (x + 2.8, 0.8)]) for k, x in enumerate((14.4, 17.2, 20.0))]
+    cut = unary_union([outline, beak.difference(gape), eye.difference(pupil), brow, *neck])
+    return Mark(shape=cut.intersection(silhouette))
+
+
+DRAWINGS = {"Bald eagle": _eagle, "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
 def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
     """The country's design behind a generic choice, with the name shown in the stats."""
     if choice == "Animal":
-        if "animal_glyph" in land:
-            return land["animal"], Mark(_text_rings(land["animal_glyph"][0], 10))
         return land["animal"], DRAWINGS[land["animal"]]()
     if choice == "Landmark":
         return land["landmark"], DRAWINGS[land["landmark"]]()

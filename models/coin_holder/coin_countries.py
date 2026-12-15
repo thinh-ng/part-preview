@@ -36,8 +36,6 @@ COUNTRIES = {
     "USA": dict(
         unit="cent", sign="¢", name="USA", native="USA",
         animal="Bald eagle",
-        # the eagle pictogram of Segoe UI Emoji (Windows): drawn by a designer, detailed enough to read at 13 mm
-        animal_glyph=("\U0001F985", "C:/Windows/Fonts/seguiemj.ttf"),
         coins={
             # diameter and thickness: US Mint coin specifications (usmint.gov), not measured; count: design choice,
             # every stack 8.8-9.8 mm; the half dollar and dollar coin are rare in circulation and left out
@@ -68,6 +66,4 @@ def strings() -> list[tuple[str, str | None]]:
         if c["sign"] in SIGN_LETTER:   # the number, and the label with the plain letter
             out += [(s, c.get("font")) for k in c["coins"]
                     for s in (k, label(c, k).replace(c["sign"], SIGN_LETTER[c["sign"]]))]
-        if "animal_glyph" in c:
-            out.append(c["animal_glyph"])
     return out
