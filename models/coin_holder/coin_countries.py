@@ -33,6 +33,19 @@ COUNTRIES = {
         },
         top=["50", "10"], bottom=["5", "1"],
     ),
+    "USA": dict(
+        unit="cent", sign="¢", name="USA", native="USA",
+        animal="Bald eagle",
+        coins={
+            # diameter and thickness: US Mint coin specifications (usmint.gov), not measured; count: design choice,
+            # every stack 8.8-9.8 mm; the half dollar and dollar coin are rare in circulation and left out
+            "25": dict(d=24.26, t=1.75, n=5, colour=SILVER),
+            "5": dict(d=21.21, t=1.95, n=5, colour=SILVER),
+            "1": dict(d=19.05, t=1.52, n=6, colour=BRASS),
+            "10": dict(d=17.91, t=1.35, n=7, colour=SILVER),
+        },
+        top=["25", "5"], bottom=["1", "10"],
+    ),
 }
 
 

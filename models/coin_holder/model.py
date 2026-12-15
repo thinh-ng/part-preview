@@ -62,6 +62,14 @@ STYLE = {
                    labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
+    # as Taiwan. Rim widths from the printed Thai cradle of the nearest size; the dime (17.91 mm) is smaller than
+    # any printed coin and takes the narrowest printed rim, 1.4 mm (the bump needs 1.3)
+    "USA": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
+                rims={"25": 2.1, "5": 1.8, "1": 1.4, "10": 1.4},
+                front=FRONT.index("Animal"), back=BACK.index("None"),
+                labels=LABELS.index("Moved out"),
+                test_coin=1,    # the dime: smallest coin, untested size
+                test_values=dict(rim_overhang=80.0)),
 }
 PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
@@ -156,6 +164,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
         mid = (ri + ro) / 2
         max_sweep = math.pi / 2 - (BACK_WEB + slit) / 2 / mid   # the two slits stop BACK_WEB apart at the back
         raise_floor = math.floor((slot - stack[k] - STACK_CLEAR) / LAYER + 1e-9) * LAYER if int(p["raised_floor"]) else 0.0
+        rim_k = p["rims"][k] if "rims" in p else rim   # the strain check needs the rim the cradle gets
         ov = y_ov
         while True:   # smaller coins have less room for the wall; their grip drops until the wall bends safely
             bx = r - ov + BUMP_R                                  # bump centre, across the mouth
@@ -163,10 +172,10 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2) - RADIAL_CLEAR
             e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
             lever = min(arm_len, by + mid * max_sweep)
-            cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
+            cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim_k, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
-                          overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim,
+                          overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim_k,
                           lip_bottom=lip, top_skin=skin)
             if _arm_strain(cradle) <= STRAIN_TARGET or ov - 0.1 <= pre:
                 break
@@ -396,7 +405,21 @@ def _taipei_101() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-DRAWINGS = {"Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
+def _eagle() -> Mark:
+    """Bald eagle head facing left: hooked beak split from the head by a gap, eye, ragged feathers at the neck."""
+    head = affinity.scale(Point(9.0, 9.0).buffer(1, quad_segs=32), 5.6, 4.6)
+    crown = Polygon([(5.0, 12.4), (9.0, 13.8), (14.0, 12.6), (16.0, 9.0), (12.0, 7.0)])
+    neck = Polygon([(8.0, 6.0), (15.0, 8.0), (18.0, 3.0), (16.6, 2.6), (17.0, 0.0), (14.8, 1.2), (14.2, -0.6),
+                    (12.4, 1.0), (11.4, -0.4), (10.0, 1.4), (8.6, 0.2), (7.4, 3.0)])
+    beak = Polygon([(5.2, 11.0), (2.0, 11.2), (0.0, 10.6), (-1.2, 9.2), (-1.4, 7.4), (-0.6, 6.4), (-0.2, 7.6),
+                    (0.8, 8.2), (2.6, 7.6), (5.2, 7.2)])
+    silhouette = unary_union([head, crown, neck, beak])
+    gape = LineString([(5.4, 7.0), (5.4, 11.2)]).buffer(0.45, cap_style="flat")   # beak meets the head
+    eye = Point(7.4, 10.4).buffer(0.8, quad_segs=12)
+    return Mark(shape=silhouette.difference(gape).difference(eye))
+
+
+DRAWINGS = {"Bald eagle": _eagle, "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
 def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
