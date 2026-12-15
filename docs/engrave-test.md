@@ -31,9 +31,9 @@ the rules on real fonts (Segoe UI, Leelawadee UI, Microsoft YaHei and Yu Gothic,
 widened. Large text is left out: the Thai holder's labels printed fine.
 
 Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and ironed
-or not ironed. The label is not part of the test: 2.2 mm regular-weight text raised 0.4 mm on a 0.8 mm
+or not ironed. The label is not part of the test: 2.2 mm regular-weight text raised 0.4 mm on a 0.4 mm
 strip, its top under the test face, so topmost-only ironing still irons the test face. Each tile is about
-47 x 58 x 1.4 mm.
+47 x 58 x 1.0 mm.
 
 ## Reading it
 

@@ -14,7 +14,7 @@ from shapely.ops import unary_union
 
 LAYER = 0.10                    # owner's 0.1 mm layers
 RECESS = 7 * LAYER              # the coin holder's engraving depth
-THICK = 1.4                     # owner: thin to save filament; deepest groove 0.7 mm (the holders' depth) on a 0.7 mm floor
+THICK = 1.0                     # owner: thin to save filament; 0.7 mm grooves (the holders' depth) on a 0.3 mm floor
 LINE = 3.0                      # groove length
 FRAME = 1.0                     # groove width round ribs and islands, wide enough to print clean
 GAP = 1.6                       # plastic between rows
@@ -23,7 +23,7 @@ EDGE = 1.5                      # plastic from a feature to the tile edge
 # outline steps on the right
 LABEL_TEXT = 2.2                # owner: the label is not part of the test; small, regular weight, raised
 LABEL_RAISE = 0.4
-LABEL_STRIP = 0.8               # the label's strip is this thick, so the label's top stays under the test face
+LABEL_STRIP = 0.4               # the label's strip is this thick, so the label's top stays under the test face
 
 FONTS = {"latin": "C:/Windows/Fonts/segoeuib.ttf", "thai": "C:/Windows/Fonts/LeelaUIb.ttf",
          "chinese": "C:/Windows/Fonts/msyhbd.ttc", "japanese": "C:/Windows/Fonts/YuGothB.ttc",
