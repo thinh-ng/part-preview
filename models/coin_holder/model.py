@@ -603,20 +603,27 @@ def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
     return face.offset(weight, mf.JoinType.Round, circular_segments=16) if weight else face
 
 
-def _label_mark(text: str) -> Mark:
-    """A label's outline. The font's ฿ bar crosses the B's counters, which at label size close up and leave
-    specks of plastic; the ฿ is drawn as the font's B with the bar showing above and below it only."""
+def _label_mark(text: str, weight: float) -> Mark:
+    """A label's outline, its strokes widened by weight. The font's ฿ bar crosses the B's counters, which at label
+    size close up into specks; the ฿ is drawn as the font's B with the bar above and below it only, and the B is
+    not widened, which would close its counters too."""
     if "฿" not in text:
-        return Mark(_text_rings(text, LABEL_H))
+        return Mark([np.asarray(r) for r in _bolder(mf.CrossSection(_text_rings(text, LABEL_H), mf.FillRule.EvenOdd),
+                                                     weight).to_polygons()])
     rings = _text_rings(text.replace("฿", "B"), LABEL_H)
-    num_end = max(r[:, 0].max() for r in _text_rings(text.replace("฿", ""), LABEL_H))
-    b = np.vstack([r for r in rings if r[:, 0].min() > num_end])
+    digits = _text_rings(text.replace("฿", ""), LABEL_H)
+    num_end = max(r[:, 0].max() for r in digits)
+    b_rings = [r for r in rings if r[:, 0].min() > num_end]
+    b = np.vstack(b_rings)
     (x0, y0), (x1, y1) = b.min(axis=0), b.max(axis=0)
     bar_x = x0 + 0.45 * (x1 - x0)   # where the font's ฿ bar sits on its B
     w, h = BAHT_BAR, BAHT_BAR
-    face = mf.CrossSection([np.asarray(r) for r in rings], mf.FillRule.EvenOdd) + mf.CrossSection(
+    stubs = mf.CrossSection(
         [np.array([[bar_x - w / 2, y1 - 0.1], [bar_x + w / 2, y1 - 0.1], [bar_x + w / 2, y1 + h], [bar_x - w / 2, y1 + h]]),
          np.array([[bar_x - w / 2, y0 - h], [bar_x + w / 2, y0 - h], [bar_x + w / 2, y0 + 0.1], [bar_x - w / 2, y0 + 0.1]])])
+    face = mf.CrossSection.batch_boolean(
+        [_bolder(mf.CrossSection([r for r in rings if r[:, 0].max() <= num_end + 1e-6], mf.FillRule.EvenOdd), weight),
+         mf.CrossSection(b_rings, mf.FillRule.EvenOdd), stubs], mf.OpType.Add)
     return Mark([np.asarray(r) for r in face.to_polygons()])
 
 
@@ -628,12 +635,12 @@ def _no_specks(face: mf.CrossSection) -> mf.CrossSection:
     return mf.CrossSection([r for r in rings if area(r) > 0 or -area(r) > ISLAND_MIN], mf.FillRule.EvenOdd)
 
 
-def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
+def _labels(cs: list[dict], shift: float = 0.0, weight: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
     """Each coin's label in the middle, its top cradle's above its bottom cradle's, `shift` mm along the length
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
-        mark = _label_mark(c["label"])
+        mark = _label_mark(c["label"], weight)
         scale = LABEL_H / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
         y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
@@ -744,11 +751,12 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
     cut = []
     t, weight = size["thick"], float(p["weight"])
     if front:   # labels and motif widened apart: the labels are smaller and need more
-        labels = mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"]) for r in rings],
-                                 mf.FillRule.EvenOdd)
+        def label_face(w):
+            return mf.CrossSection([r for rings, _ in _labels(cs, size["label_shift"], w) for r in rings],
+                                   mf.FillRule.EvenOdd)
         face = mf.CrossSection.batch_boolean(
-            [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"])),
-             _no_specks(_bolder(labels, float(p["label_weight"])))], mf.OpType.Add)
+            [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - label_face(0.0), float(p["top_weight"])),
+             _no_specks(label_face(float(p["label_weight"])))], mf.OpType.Add)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)
