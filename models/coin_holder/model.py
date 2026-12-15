@@ -17,7 +17,7 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box as shp_box
 from shapely.ops import unary_union
 
-from coin_countries import COUNTRIES, label
+from coin_countries import COUNTRIES, SIGN_LETTER, label
 
 NAME = "Coin holder"
 COUNTRY = list(COUNTRIES)
@@ -64,7 +64,8 @@ STYLE = {
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
     # as Taiwan. Rim widths from the printed Thai cradle of the nearest size; the dime (17.91 mm) is smaller than
     # any printed coin and takes the narrowest printed rim, 1.4 mm (the bump needs 1.3)
-    "USA": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
+    # the eagle's outline strokes are 0.4-0.6 mm at 12 mm tall: widened 0.15 mm per side, none is under 0.8 mm
+    "USA": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.15,
                 rims={"25": 2.1, "5": 1.8, "1": 1.4, "10": 1.4},
                 front=FRONT.index("Animal"), back=BACK.index("None"),
                 labels=LABELS.index("Moved out"),
@@ -105,7 +106,7 @@ RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim e
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
 ISLAND_MIN = 0.3                # design choice (mm²): plastic left inside a label's groove smaller than this prints as a speck
-BAHT_BAR = 0.5                  # design choice: width of the ฿ bar and how far it shows past the B, before widening
+SIGN_BAR = 0.5                  # design choice: width of the ฿ or ¢ bar and how far it shows past the letter
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
                                 # neighbours, for the motif and the labels
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
@@ -405,26 +406,14 @@ def _taipei_101() -> Mark:
     return Mark(shape=unary_union(parts))
 
 
-def _eagle() -> Mark:
-    """Bald eagle head facing left: hooked beak split from the head by a gap, eye, ragged feathers at the neck."""
-    head = affinity.scale(Point(9.0, 9.0).buffer(1, quad_segs=32), 5.6, 4.6)
-    crown = Polygon([(5.0, 12.4), (9.0, 13.8), (14.0, 12.6), (16.0, 9.0), (12.0, 7.0)])
-    neck = Polygon([(8.0, 6.0), (15.0, 8.0), (18.0, 3.0), (16.6, 2.6), (17.0, 0.0), (14.8, 1.2), (14.2, -0.6),
-                    (12.4, 1.0), (11.4, -0.4), (10.0, 1.4), (8.6, 0.2), (7.4, 3.0)])
-    beak = Polygon([(5.2, 11.0), (2.0, 11.2), (0.0, 10.6), (-1.2, 9.2), (-1.4, 7.4), (-0.6, 6.4), (-0.2, 7.6),
-                    (0.8, 8.2), (2.6, 7.6), (5.2, 7.2)])
-    silhouette = unary_union([head, crown, neck, beak])
-    gape = LineString([(5.4, 7.0), (5.4, 11.2)]).buffer(0.45, cap_style="flat")   # beak meets the head
-    eye = Point(7.4, 10.4).buffer(0.8, quad_segs=12)
-    return Mark(shape=silhouette.difference(gape).difference(eye))
-
-
-DRAWINGS = {"Bald eagle": _eagle, "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
+DRAWINGS = {"Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
 def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
     """The country's design behind a generic choice, with the name shown in the stats."""
     if choice == "Animal":
+        if "animal_glyph" in land:
+            return land["animal"], Mark(_text_rings(land["animal_glyph"][0], 10))
         return land["animal"], DRAWINGS[land["animal"]]()
     if choice == "Landmark":
         return land["landmark"], DRAWINGS[land["landmark"]]()
@@ -627,20 +616,21 @@ def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
 
 
 def _label_mark(text: str, weight: float) -> Mark:
-    """A label's outline, its strokes widened by weight. The font's ฿ bar crosses the B's counters, which at label
-    size close up into specks; the ฿ is drawn as the font's B with the bar above and below it only, and the B is
-    not widened, which would close its counters too."""
-    if "฿" not in text:
+    """A label's outline, its strokes widened by weight. The font's ฿ and ¢ bars cross the letter's counters, which
+    at label size close up into specks; the sign is drawn as the font's letter with the bar above and below it only,
+    and the letter is not widened, which would close its counters too."""
+    sign = next((s for s in SIGN_LETTER if s in text), None)
+    if sign is None:
         return Mark([np.asarray(r) for r in _bolder(mf.CrossSection(_text_rings(text, LABEL_H), mf.FillRule.EvenOdd),
                                                      weight).to_polygons()])
-    rings = _text_rings(text.replace("฿", "B"), LABEL_H)
-    digits = _text_rings(text.replace("฿", ""), LABEL_H)
+    rings = _text_rings(text.replace(sign, SIGN_LETTER[sign]), LABEL_H)
+    digits = _text_rings(text.replace(sign, ""), LABEL_H)
     num_end = max(r[:, 0].max() for r in digits)
     b_rings = [r for r in rings if r[:, 0].min() > num_end]
     b = np.vstack(b_rings)
     (x0, y0), (x1, y1) = b.min(axis=0), b.max(axis=0)
-    bar_x = x0 + 0.45 * (x1 - x0)   # where the font's ฿ bar sits on its B
-    w, h = BAHT_BAR, BAHT_BAR
+    bar_x = x0 + {"฿": 0.45, "¢": 0.6}[sign] * (x1 - x0)   # where the font's bar sits on its letter
+    w, h = SIGN_BAR, SIGN_BAR
     stubs = mf.CrossSection(
         [np.array([[bar_x - w / 2, y1 - 0.1], [bar_x + w / 2, y1 - 0.1], [bar_x + w / 2, y1 + h], [bar_x - w / 2, y1 + h]]),
          np.array([[bar_x - w / 2, y0 - h], [bar_x + w / 2, y0 - h], [bar_x + w / 2, y0 + 0.1], [bar_x - w / 2, y0 + 0.1]])])
