@@ -108,12 +108,27 @@ two of each end stacked beside their cradles; a motif sits in the middle, and th
 Country    Plate width                  Middle motif
 Thailand   43.8 mm (printed at 50.7)    elephant 11.2 mm
 Taiwan     45.1 mm (printed at 49.1)    Taipei 101 14.3 mm (臺灣 would be under 5 mm, too small)
+USA        41.2 mm                      bald eagle 14.3 mm, from the owner's eagle.svg
 ```
 
 Neither width is printed yet.
+
+## Motifs
+
+A motif reads well when a designer drew it as solid shapes: the elephant, the bear and the owner's eagle.svg.
+Shapes drawn here from coordinates and an emoji eagle built from thin outline strokes looked bad and were
+dropped. Smoothing a motif to remove detail too fine to print rounded its corners and spoiled it; fine detail is
+fixed one place at a time instead. The eagle cuts only the SVG's dark layer; its eye is cut whole around a
+half-round pupil tilted to the eye's slant, its nostril is dropped, and a triangle of surface pinched at the
+corner of the beak is filled.
+
+A small ฿ or ¢ has its bar crossing the letter's counters, which close into specks at label size. The sign is
+cut as the font's letter with the bar showing above and below it, and the letter is not widened.
 
 ## Coin data
 
 Diameters are the central banks' figures. Taiwan's thicknesses come from coin catalogues, not
 calipers; they set the stack heights, which have about 0.4 mm of spare room. The owner measured an
-NT$5 at 22.5 to 23 mm against the 22.0 mm specification and chose 22.0.
+NT$5 at 22.5 to 23 mm against the 22.0 mm specification and chose 22.0. US coins are the US Mint's figures,
+not measured. The dime, at 17.91 mm, is smaller than any printed coin and takes the narrowest printed rim,
+1.4 mm; its cradle is the USA test print.
