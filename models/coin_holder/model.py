@@ -96,6 +96,8 @@ TOP_ROUND = 1.2                 # design choice: rounded top edge, comfortable i
 RIM_TOP_ROUND = 0.5             # owner: the round on the printed Thai top rim edge (half its 1.0 mm) felt right
 BED_CHAMFER = 0.6               # /fdm-design: 45° chamfer on bed edges instead of a fillet
 RECESS = 7 * LAYER              # /fdm-design text: 0.6 mm or deeper, on layer lines
+ISLAND_MIN = 0.3                # design choice (mm²): plastic left inside a label's groove smaller than this prints as a speck
+BAHT_BAR = 0.5                  # design choice: width of the ฿ bar and how far it shows past the B, before widening
 FACING_GAP = 6.0                # owner: facing cradles close in, but not too close: a bit more than the TAB between
                                 # neighbours, for the motif and the labels
 BACK_MIN_H = 8.5                # owner: the back ประเทศไทย printed clear at 9.1 mm tall, blurry at 4.4
@@ -601,12 +603,37 @@ def _bolder(face: mf.CrossSection, weight: float) -> mf.CrossSection:
     return face.offset(weight, mf.JoinType.Round, circular_segments=16) if weight else face
 
 
+def _label_mark(text: str) -> Mark:
+    """A label's outline. The font's ฿ bar crosses the B's counters, which at label size close up and leave
+    specks of plastic; the ฿ is drawn as the font's B with the bar showing above and below it only."""
+    if "฿" not in text:
+        return Mark(_text_rings(text, LABEL_H))
+    rings = _text_rings(text.replace("฿", "B"), LABEL_H)
+    num_end = max(r[:, 0].max() for r in _text_rings(text.replace("฿", ""), LABEL_H))
+    b = np.vstack([r for r in rings if r[:, 0].min() > num_end])
+    (x0, y0), (x1, y1) = b.min(axis=0), b.max(axis=0)
+    bar_x = x0 + 0.45 * (x1 - x0)   # where the font's ฿ bar sits on its B
+    w, h = BAHT_BAR, BAHT_BAR
+    face = mf.CrossSection([np.asarray(r) for r in rings], mf.FillRule.EvenOdd) + mf.CrossSection(
+        [np.array([[bar_x - w / 2, y1 - 0.1], [bar_x + w / 2, y1 - 0.1], [bar_x + w / 2, y1 + h], [bar_x - w / 2, y1 + h]]),
+         np.array([[bar_x - w / 2, y0 - h], [bar_x + w / 2, y0 - h], [bar_x + w / 2, y0 + 0.1], [bar_x - w / 2, y0 + 0.1]])])
+    return Mark([np.asarray(r) for r in face.to_polygons()])
+
+
+def _no_specks(face: mf.CrossSection) -> mf.CrossSection:
+    """Plastic left inside a groove (a counter, such as the B's) that is too small to print is cut away."""
+    def area(r):
+        return 0.5 * float(np.dot(r[:, 0], np.roll(r[:, 1], -1)) - np.dot(r[:, 1], np.roll(r[:, 0], -1)))
+    rings = [np.asarray(r) for r in face.to_polygons()]
+    return mf.CrossSection([r for r in rings if area(r) > 0 or -area(r) > ISLAND_MIN], mf.FillRule.EvenOdd)
+
+
 def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], object]]:
     """Each coin's label in the middle, its top cradle's above its bottom cradle's, `shift` mm along the length
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
-        mark = Mark(_text_rings(c["label"], LABEL_H))
+        mark = _label_mark(c["label"])
         scale = LABEL_H / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
         y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
@@ -721,7 +748,7 @@ def holder(p: dict) -> tuple[mf.Manifold, list[dict], dict, dict]:
                                  mf.FillRule.EvenOdd)
         face = mf.CrossSection.batch_boolean(
             [_bolder(mf.CrossSection(front, mf.FillRule.EvenOdd) - labels, float(p["top_weight"])),
-             _bolder(labels, float(p["label_weight"]))], mf.OpType.Add)
+             _no_specks(_bolder(labels, float(p["label_weight"])))], mf.OpType.Add)
         cut.append(face.extrude(RECESS + 1).translate([0, 0, t - RECESS]))
     if back:
         face = mf.CrossSection(back, mf.FillRule.EvenOdd).offset(weight, mf.JoinType.Round, circular_segments=16)

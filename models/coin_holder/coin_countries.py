@@ -45,4 +45,6 @@ def strings() -> list[tuple[str, str | None]]:
     out = []
     for c in COUNTRIES.values():
         out += [(s, c.get("font")) for s in [label(c, k) for k in c["coins"]] + [c["sign"], c["name"], c["native"]]]
+        if c["sign"] == "฿":   # model.py draws a small ฿ as B plus its bar: the number, and the label with B
+            out += [(s, c.get("font")) for k in c["coins"] for s in (k, label(c, k).replace("฿", "B"))]
     return out
