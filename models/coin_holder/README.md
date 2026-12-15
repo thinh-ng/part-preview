@@ -91,28 +91,26 @@ two line widths (0.84 mm) prints uneven: the top layers and the ironing partly c
 labels had few such grooves and printed clean. On the printed Taiwan holder, 75 % of the grooves in 臺灣
 and the 元 labels were under 0.8 mm, and some strokes came out covered.
 
-Strokes are now widened per side before they are cut: Taiwan's 臺灣 by 0.15 mm, the labels by 0.15 mm
-(Thai) and 0.2 mm (Taiwan, whose 元 has thinner strokes). Wider still merges the dense strokes of 灣 and
-fills the ฿ sign.
+Label strokes are widened per side before they are cut: 0.15 mm on the Thai labels, 0.2 mm on
+Taiwan's, whose 元 has thinner strokes. Drawn motifs are drawn with their grooves and the plastic between
+them near two line widths at their printed size: Taipei 101 at 14 mm tall has five sections, since eight
+left 0.4 mm of plastic between them.
 
 ## Middle between facing cradles
 
 The plate's width is set by the strip between the cradles that face each other across the middle. The
-owner ranks a narrow plate above the text, within reason: the coins carry no per-coin labels, so each
-coin is known by the cradle it fits. The plate narrows until the plastic between facing cradles, from
-one cradle's cavity and slits to the other's, is 6 mm: a little more than the 5 mm kept between
-neighbouring cradles, which leaves room for the motif. The top face carries one motif in the middle
-and the currency sign at each end, each sized to the space left; the bottom face is plain.
+owner ranks a narrow plate above the text, within reason: the plate narrows until the plastic between
+facing cradles, from one cradle's cavity and slits to the other's, is 6 mm, a little more than the 5 mm
+kept between neighbouring cradles. Each cradle keeps its label (value and currency sign, 4 mm), the
+two of each end stacked beside their cradles; a motif sits in the middle, and the bottom face is plain.
 
 ```
-Country    Plate width                            Middle motif           Ends
-Thailand   43.8 mm (printed at 50.7)              elephant 11.2 mm       ฿ 10 mm
-Taiwan     45.1 mm (printed at 49.1)              Taipei 101 14.3 mm     元 10 mm
+Country    Plate width                  Middle motif
+Thailand   43.8 mm (printed at 50.7)    elephant 11.2 mm
+Taiwan     45.1 mm (printed at 49.1)    Taipei 101 14.3 mm (臺灣 would be under 5 mm, too small)
 ```
 
-The two-line labels, 4 or 5 mm tall, needed 10 mm or more between facing cradles. 臺灣 shrinks below
-5 mm at these widths, too small for its strokes, so Taiwan's middle motif is Taipei 101. Neither width
-is printed yet.
+Neither width is printed yet.
 
 ## Coin data
 

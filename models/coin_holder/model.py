@@ -54,9 +54,8 @@ STYLE = {
     # labels moved out
     # owner: top and bottom rims 0.8 mm and even, no raised floor. Rim widths copy the printed Thai cradle of the
     # same coin size (NT$50 has none: NT$10's); widths matched by _snap came out far too stiff on the NT$1 test
-    # owner: the top text printed uneven, thin strokes closed under the top skin and ironing: 75 % of 臺灣's
-    # grooves were under 0.8 mm (2 line widths); widened 0.15 mm per side, 2 % are
-    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.2,
+    # owner: the top text printed uneven, thin strokes closed under the top skin and ironing; labels widened
+    "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
                    # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small)
                    front=FRONT.index("Landmark"), back=BACK.index("None"),
@@ -381,14 +380,17 @@ def _bear() -> Mark:
 
 
 def _taipei_101() -> Mark:
-    """Taipei 101: podium, tapered base, eight flared sections, crown and spire, 10 x 30 units."""
-    parts = [shp_box(-5.0, 0.0, 5.0, 1.2),                                   # podium
-             Polygon([(-4.0, 1.2), (4.0, 1.2), (3.0, 7.0), (-3.0, 7.0)])]    # tapered base
-    for i in range(8):                       # each section widens upwards, a thin gap between them
-        y = 7.0 + 2.2 * i
-        parts.append(Polygon([(-3.0, y + 0.85), (3.0, y + 0.85), (3.8, y + 2.2), (-3.8, y + 2.2)]))
+    """Taipei 101: podium, tapered base, flared sections, crown and spire, 10 x 30 units. At 14 mm tall a unit is
+    0.48 mm: five sections keep each groove near 1 mm and the plastic between them near 0.8 mm (eight left 0.4 mm
+    ribs that would print merged); the spire is as wide."""
+    parts = [shp_box(-5.0, 0.0, 5.0, 1.9),                                   # podium
+             Polygon([(-4.0, 1.9), (4.0, 1.9), (3.0, 7.0), (-3.0, 7.0)])]    # tapered base
+    pitch = (24.6 - 7.0) / 5
+    for i in range(5):                       # each section widens upwards, a gap between them
+        y = 7.0 + pitch * i
+        parts.append(Polygon([(-3.0, y + 1.6), (3.0, y + 1.6), (3.8, y + pitch), (-3.8, y + pitch)]))
     parts.append(Polygon([(-2.4, 24.6), (2.4, 24.6), (1.4, 26.6), (-1.4, 26.6)]))   # crown
-    parts.append(shp_box(-0.35, 26.6, 0.35, 30.0))                                 # spire
+    parts.append(shp_box(-0.9, 26.6, 0.9, 30.0))                                   # spire
     return Mark(shape=unary_union(parts))
 
 
