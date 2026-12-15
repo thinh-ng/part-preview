@@ -70,8 +70,8 @@ across the mouth, so the bumps catch less of it. The printed USA holder (10.0 mm
 Each coin has a tallest slot in which a lone coin still meets each bump by `SINGLE_CATCH` (0.4 mm).
 A slot taller than that gets one row of separator tabs (`SEP_T` 0.6 mm) part way up, splitting it into
 two short slots, so every count is kept and the holder grows about 1 mm. The tabs are short arcs with
-gaps, so they bend with the flexing wall and add nothing to the snap. Their underside slopes at 80°,
-like the test cradle's top rim, so they print without support.
+gaps, so they bend with the flexing wall and add nothing to the snap. They are flat, and
+the edge over the coin is rounded. Flat tabs reach 1.4 mm over air and print on support in the holder.
 
 The test cradle is cut from the full-height holder with its separator. A 2-coin test slot hid this.
 

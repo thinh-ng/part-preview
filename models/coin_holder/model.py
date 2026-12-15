@@ -100,7 +100,7 @@ SINGLE_CATCH = 0.4              # design choice: a lone coin tilted as far as it
                                 # by this; a lone 1¢ at 0.11 and a 2฿ at ~0.25 shook out of printed holders
 SEP_T = 0.6                     # owner: separator tabs splitting a slot too tall for a lone coin
 SEP_REACH = 1.0                 # design choice: how far the tabs reach over the coin's edge
-SEP_OVERHANG = 80.0             # tab underside from vertical: the test cradle's top rim printed clean at 80° unsupported
+SEP_ROUND = SEP_T / 2           # owner: flat tabs, only the edge over the coin rounded so it isn't sharp
 SEP_TAB, SEP_GAP = 2.0, 1.0     # design choice: short tabs with gaps bend freely, so they add nothing to the snap
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
@@ -164,21 +164,17 @@ def _tilt_slot(d: float, t: float, overlap: float) -> float:
     return d * math.sin(lo) + t * math.cos(lo)
 
 
-def _sep_drop(reach: float) -> float:
-    """How far the tab underside sinks below its tip over `reach` towards the wall."""
-    return reach / math.tan(math.radians(SEP_OVERHANG))
-
-
 def _slot_and_separators(coins: dict, count: dict, overlap: float) -> tuple[float, dict]:
     """The holder's slot height, and for each coin whose slot is too tall for a lone coin, the height above the floor
-    of its separator tabs' tip underside. Tabs split the stack so each part is short enough; every count is kept."""
-    sep_room = _on_layer(_sep_drop(SEP_REACH) + LAYER) + SEP_T   # the underside sinks to the coin edge, plus a layer
+    of its separator tabs' underside. Tabs split the stack so each part is short enough; every count is kept."""
+    sep_room = SEP_T
     seps: dict = {}
     while True:
         need = []
         for k, c in coins.items():
             n, t = count[k], c["t"]
-            need.append(n * t + STACK_CLEAR if k not in seps else n * t + 2 * STACK_CLEAR + sep_room)
+            need.append(n * t + STACK_CLEAR if k not in seps else
+                        min(_on_layer(lo * t + STACK_CLEAR) + sep_room + (n - lo) * t + STACK_CLEAR for lo in range(1, n)))
         slot = _on_layer(max(need))
         added = False
         for k, c in coins.items():
@@ -188,7 +184,7 @@ def _slot_and_separators(coins: dict, count: dict, overlap: float) -> tuple[floa
             n, t = count[k], c["t"]
             fits = []
             for lower in range(1, n):
-                tip = _on_layer(lower * t + STACK_CLEAR + _sep_drop(SEP_REACH))
+                tip = _on_layer(lower * t + STACK_CLEAR)
                 upper = slot - tip - SEP_T
                 if tip <= limit and upper <= limit and upper >= (n - lower) * t + STACK_CLEAR - 1e-9:
                     fits.append((abs(tip - upper), tip))
@@ -692,8 +688,8 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
 
 
 def _separator(c: dict, size: dict) -> mf.Manifold | None:
-    """Tabs round the U wall at c["sep_z"], each a short arc so the row bends with the flexing wall and adds no push.
-    The underside sinks from the tip towards the wall at SEP_OVERHANG, so the tabs print without support."""
+    """Flat tabs round the U wall at c["sep_z"], each a short arc so the row bends with the flexing wall and adds no
+    push. The edge over the coin is rounded, layer by layer, and so are the tab corners in plan."""
     if c.get("sep_z") is None:
         return None
     r, rc, tip = c["r"], c["rc"], c["r"] - SEP_REACH
@@ -707,17 +703,16 @@ def _separator(c: dict, size: dict) -> mf.Manifold | None:
             g = -math.pi / 2 + hand * (SEP_TAB / r / 2 + half_gap + k * step)
             gaps.append(Polygon([(0, 0)] + [((rc + 2) * math.cos(g + d), (rc + 2) * math.sin(g + d))
                                             for d in np.linspace(-half_gap, half_gap, 4)]))
-    tabs = ring.difference(unary_union(gaps))
-    floor = size["lip_bottom"] + c["raise_floor"]
-    z_tip = floor + c["sep_z"]
-    parts = [_to_cs(tabs).extrude(SEP_T).translate([0, 0, z_tip])]
-    for i in range(int(math.ceil(_sep_drop(rc - tip) / LAYER))):   # the sloped underside, layer by layer
-        inner = tip + (i + 1) * LAYER * math.tan(math.radians(SEP_OVERHANG))
-        if inner >= rc:
-            break
-        layer = tabs.difference(Point(0, 0).buffer(inner, quad_segs=32))
-        if not layer.is_empty:
-            parts.append(_to_cs(layer).extrude(LAYER).translate([0, 0, z_tip - (i + 1) * LAYER]))
+    tabs = ring.difference(unary_union(gaps)).buffer(-SEP_ROUND, quad_segs=8).buffer(SEP_ROUND, quad_segs=8)
+    tabs = tabs.union(ring.difference(Point(0, 0).buffer(rc - 0.1, quad_segs=32)))   # keep the root on the wall
+    z0 = size["lip_bottom"] + c["raise_floor"] + c["sep_z"]
+    n = int(round(SEP_T / LAYER))
+    parts = []
+    for i in range(n):   # the tip edge rounded across the tab's thickness
+        h = (i + 0.5) * LAYER - SEP_T / 2
+        inset = SEP_ROUND - math.sqrt(max(SEP_ROUND ** 2 - h * h, 0.0))
+        layer = tabs.difference(Point(0, 0).buffer(tip + inset, quad_segs=32))
+        parts.append(_to_cs(layer).extrude(LAYER).translate([0, 0, z0 + i * LAYER]))
     return _placed_solid(c, mf.Manifold.batch_boolean(parts, mf.OpType.Add))
 
 
