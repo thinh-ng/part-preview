@@ -74,7 +74,7 @@ STYLE = {
                 test_values=dict(rim_overhang=80.0)),
     # as Taiwan; rims from the printed Thai cradle of the nearest size. owner: a panda in the middle, not 中国
     # 角 needs the regular weight at 5 mm to keep the strokes inside it
-    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.12, label_weight=0.1,
+    "China": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.1,
                   label_h=5.0,
                   rims={"1y": 1.8, "5j": 1.4, "1y2": 1.8, "1j": 1.4},
                   front=FRONT.index("Animal"), back=BACK.index("None"),
@@ -462,20 +462,32 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
 # like an eagle's; the nostril (6) dropped; the highlight on top of the beak (3) cut with the outline around it; the
 # small triangle of surface at the corner of the beak filled
 EYE_TILT = math.degrees(math.atan2(147 - 110, 354 - 296))   # the eye's upper edge in the SVG, (296, 147) to (354, 110)
+def _svg_layers(name: str) -> list:
+    """Every filled shape of an SVG beside this file, in paint order, as (fill colour, shapely shape)."""
+    import svgelements as se
+    out = []
+    for el in se.SVG.parse(str(pathlib.Path(__file__).with_name(name))).elements():
+        if isinstance(el, se.Shape) and el.fill is not None and el.fill.value is not None:
+            rings = []
+            for sub in se.Path(el).as_subpaths():
+                sub = se.Path(sub)
+                pts = [sub.point(t) for t in np.linspace(0, 1, max(24, int(sub.length() / 0.05)))]
+                if len(pts) > 2:
+                    rings.append(Polygon([(q.x, -q.y) for q in pts]).buffer(0))   # SVG y runs down
+            out.append((el.fill.hex, unary_union(rings)))
+    return out
+
+
 def _panda() -> Mark:
-    """Giant panda face: the white face left as surface inside a bold outline, black ears, eye patches sloping down
-    to the nose with round eyes left standing, nose and mouth. About 31 x 27 units."""
-    def ellipse(x, y, rx, ry, angle=0.0):
-        return affinity.rotate(affinity.scale(Point(x, y).buffer(1, quad_segs=32), rx, ry), angle, origin=(x, y))
-    head = ellipse(0, 0, 13.0, 11.6)
-    inner = head.buffer(-1.6)
-    ears = unary_union([ellipse(x, 10.0, 4.4, 4.2) for x in (-10.0, 10.0)]).difference(inner)
-    patches = [ellipse(s * 5.2, 0.6, 3.3, 4.8, s * 40).difference(Point(s * 5.0, 1.4).buffer(1.3, quad_segs=16))
-               for s in (-1, 1)]
-    nose = ellipse(0, -3.6, 2.4, 1.6)
-    mouth = unary_union([LineString([(0, -5.0), (0, -6.4)]),
-                         LineString([(-2.6, -6.6), (-1.3, -7.4), (0, -6.4), (1.3, -7.4), (2.6, -6.6)])]).buffer(0.65)
-    return Mark(shape=unary_union([head.difference(inner), ears, *patches, nose, mouth]))
+    """Giant panda face from Twemoji's panda (panda.svg; Twemoji, CC BY 4.0, https://github.com/jdecked/twemoji):
+    its dark shapes cut, the ears whole, the eyes left standing in the patches, and an outline added round the
+    face, which the emoji shows by colour only."""
+    layers = _svg_layers("panda.svg")
+    face = layers[4][1]
+    ears = unary_union([layers[0][1], layers[1][1]]).difference(face)
+    patches = layers[7][1].difference(unary_union([layers[8][1], layers[10][1]]))
+    outline = face.difference(face.buffer(-1.6))
+    return Mark(shape=unary_union([ears, outline, patches, layers[11][1]]))
 
 
 DRAWINGS = {"Giant panda": _panda, "Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"},

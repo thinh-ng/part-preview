@@ -122,6 +122,11 @@ fixed one place at a time instead. The eagle cuts only the SVG's dark layer; its
 half-round pupil tilted to the eye's slant, its nostril is dropped, and a triangle of surface pinched at the
 corner of the beak is filled.
 
+China's panda is Twemoji's panda face (`panda.svg`, Twemoji by Twitter and contributors, CC BY 4.0,
+https://github.com/jdecked/twemoji): its dark shapes are cut, the ears whole, the eyes left standing, and an
+outline is added round the face, which the emoji shows only by colour. Reading an SVG with circles and relative
+paths needs the svgelements package in the print3d venv.
+
 A small ฿ or ¢ has its bar crossing the letter's counters, which close into specks at label size. The sign is
 cut as the font's letter with the bar showing above and below it, and the letter is not widened.
 
