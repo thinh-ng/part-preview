@@ -101,7 +101,7 @@ SINGLE_CATCH = 0.4              # design choice: a lone coin tilted as far as it
 SEP_T = 0.6                     # owner: separator tabs splitting a slot too tall for a lone coin
 SEP_REACH = 0.6                 # design choice: over the coin edge; a coin under the tabs tilts ~8°, its edge moves in <0.1 mm
 SEP_ROUND = SEP_T / 2           # owner: flat tabs, only the edge over the coin rounded so it isn't sharp
-SEP_TAB, SEP_GAP = 2.0, 1.0     # design choice: short tabs with gaps bend freely, so they add nothing to the snap
+SEP_TAB = 3.0                   # owner: one small bump on each side wall, where a rolling coin's edge rises
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -688,23 +688,20 @@ def _cavity(c: dict, size: dict) -> mf.Manifold:
 
 
 def _separator(c: dict, size: dict) -> mf.Manifold | None:
-    """Flat tabs round the U wall at c["sep_z"], each a short arc so the row bends with the flexing wall and adds no
-    push. The edge over the coin is rounded, layer by layer, and so are the tab corners in plan."""
+    """A small flat bump on each side wall at c["sep_z"], where a rolling coin's edge rises: a coin under or over it can
+    barely tilt. The edge over the coin is rounded, layer by layer, and so are its corners in plan."""
     if c.get("sep_z") is None:
         return None
     r, rc, tip = c["r"], c["rc"], c["r"] - SEP_REACH
     y_end = c["by"] - BUMP_R - 0.3   # stop short of the bumps
     ring = Point(0, 0).buffer(rc + 0.05, quad_segs=32).difference(Point(0, 0).buffer(tip, quad_segs=32))
     ring = ring.intersection(shp_box(-rc - 1, -rc - 1, rc + 1, y_end))
-    step, half_gap = (SEP_TAB + SEP_GAP) / r, SEP_GAP / r / 2
-    gaps = []
-    for k in range(int(math.pi / step) + 2):   # a tab centred at the back, gaps every SEP_TAB + SEP_GAP round the arc
-        for hand in (1, -1):
-            g = -math.pi / 2 + hand * (SEP_TAB / r / 2 + half_gap + k * step)
-            gaps.append(Polygon([(0, 0)] + [((rc + 2) * math.cos(g + d), (rc + 2) * math.sin(g + d))
-                                            for d in np.linspace(-half_gap, half_gap, 4)]))
-    tabs = ring.difference(unary_union(gaps)).buffer(-SEP_ROUND, quad_segs=8).buffer(SEP_ROUND, quad_segs=8)
-    tabs = tabs.union(ring.difference(Point(0, 0).buffer(rc - 0.1, quad_segs=32)))   # keep the root on the wall
+    half = SEP_TAB / r / 2
+    sides = [Polygon([(0, 0)] + [((rc + 2) * math.cos(a + d), (rc + 2) * math.sin(a + d))
+                                 for d in np.linspace(-half, half, 6)]) for a in (0.0, math.pi)]
+    bumps = ring.intersection(unary_union(sides))
+    tabs = bumps.buffer(-SEP_ROUND, quad_segs=8).buffer(SEP_ROUND, quad_segs=8)
+    tabs = tabs.union(bumps.difference(Point(0, 0).buffer(rc - 0.1, quad_segs=32)))   # keep the root on the wall
     z0 = size["lip_bottom"] + c["raise_floor"] + c["sep_z"]
     n = int(round(SEP_T / LAYER))
     parts = []

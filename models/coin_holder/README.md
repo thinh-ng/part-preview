@@ -68,10 +68,10 @@ across the mouth, so the bumps catch less of it. The printed USA holder (10.0 mm
 1¢, caught by about 0.11 mm, and the printed Thai holder dropped a lone 2฿.
 
 Each coin has a tallest slot in which a lone coin still meets each bump by `SINGLE_CATCH` (0.4 mm).
-A slot taller than that gets one row of separator tabs (`SEP_T` 0.6 mm) part way up, splitting it into
-two short slots, so every count is kept and the holder grows about 1 mm. The tabs are short arcs with
-gaps, so they bend with the flexing wall and add nothing to the snap. They are flat, and
-the edge over the coin is rounded. Flat tabs reach about 1 mm from the wall (0.6 mm over the coin), short enough to print without support.
+A slot taller than that gets a small bump on each side wall part way up (`SEP_T` 0.6 mm thick,
+`SEP_TAB` 3 mm long, 0.6 mm over the coin), where a rolling coin's edge rises. Coins stack under and
+over the bumps, so every count is kept and the holder grows up to about 0.9 mm. The bumps are flat
+with a rounded edge and stick out about 1 mm from the wall, short enough to print without support.
 
 The test cradle is cut from the full-height holder with its separator. A 2-coin test slot hid this.
 
