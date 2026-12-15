@@ -82,9 +82,7 @@ STYLE = {
                   test_coin=1,    # the 1 jiao, smallest
                   test_values=dict(rim_overhang=80.0)),
 }
-BRUSH = ["Ma Shan Zheng", "Zhi Mang Xing"]   # owner: comparing the two brush fonts for China's 福; drop after
-PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY),
-          dict(key="brush", label="福 brush (China)", min=0, max=len(BRUSH) - 1, step=1, default=0, options=BRUSH)]
+PARAMS = [dict(key="country", label="Country", min=0, max=len(COUNTRY) - 1, step=1, default=0, options=COUNTRY)]
 
 
 def _values(p: dict) -> dict:
@@ -147,7 +145,7 @@ def _on_layer(z: float) -> float:
 # ---------- cradle layout ----------
 
 def country(p: dict) -> dict:
-    return dict(COUNTRIES[COUNTRY[int(p["country"])]], brush_choice=int(p.get("brush", 0)))
+    return COUNTRIES[COUNTRY[int(p["country"])]]
 
 
 def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
@@ -464,35 +462,7 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
 # like an eagle's; the nostril (6) dropped; the highlight on top of the beak (3) cut with the outline around it; the
 # small triangle of surface at the corner of the beak filled
 EYE_TILT = math.degrees(math.atan2(147 - 110, 354 - 296))   # the eye's upper edge in the SVG, (296, 147) to (354, 110)
-def _svg_layers(name: str) -> list:
-    """Every filled shape of an SVG beside this file, in paint order, as (fill colour, shapely shape)."""
-    import svgelements as se
-    out = []
-    for el in se.SVG.parse(str(pathlib.Path(__file__).with_name(name))).elements():
-        if isinstance(el, se.Shape) and el.fill is not None and el.fill.value is not None:
-            rings = []
-            for sub in se.Path(el).as_subpaths():
-                sub = se.Path(sub)
-                pts = [sub.point(t) for t in np.linspace(0, 1, max(24, int(sub.length() / 0.05)))]
-                if len(pts) > 2:
-                    rings.append(Polygon([(q.x, -q.y) for q in pts]).buffer(0))   # SVG y runs down
-            out.append((el.fill.hex, unary_union(rings)))
-    return out
-
-
-def _panda() -> Mark:
-    """Giant panda face from Twemoji's panda (panda.svg; Twemoji, CC BY 4.0, https://github.com/jdecked/twemoji):
-    its dark shapes cut, the ears whole, the eyes left standing in the patches, and an outline added round the
-    face, which the emoji shows by colour only."""
-    layers = _svg_layers("panda.svg")
-    face = layers[4][1]
-    ears = unary_union([layers[0][1], layers[1][1]]).difference(face)
-    patches = layers[7][1].difference(unary_union([layers[8][1], layers[10][1]]))
-    outline = face.difference(face.buffer(-1.6))
-    return Mark(shape=unary_union([ears, outline, patches, layers[11][1]]))
-
-
-DRAWINGS = {"Giant panda": _panda, "Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"},
+DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"},
                                             ((330, 136, 34, EYE_TILT),), ((322, 228, 12),)),
             "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
@@ -504,8 +474,7 @@ def _motif(land: dict, choice: str) -> tuple[str, Mark] | None:
     if choice == "Landmark":
         return land["landmark"], DRAWINGS[land["landmark"]]()
     if choice == "Brush mark":
-        key = land["brush"][int(land.get("brush_choice", 0))][0]
-        return key, Mark(_text_rings(key, 10))
+        return land["brush"][0], Mark(_text_rings(land["brush"][0], 10))
     if choice == "Currency sign":
         return land["sign"], Mark(_text_rings(land["sign"], 10))
     if choice == "Name":

@@ -109,6 +109,7 @@ Country    Plate width                  Middle motif
 Thailand   43.8 mm (printed at 50.7)    elephant 11.2 mm
 Taiwan     45.1 mm (printed at 49.1)    Taipei 101 14.3 mm (臺灣 would be under 5 mm, too small)
 USA        41.2 mm                      bald eagle 14.3 mm, from the owner's eagle.svg
+China      41.9 mm                      福 in Ma Shan Zheng, 14.3 mm
 ```
 
 Neither width is printed yet.
@@ -122,10 +123,9 @@ fixed one place at a time instead. The eagle cuts only the SVG's dark layer; its
 half-round pupil tilted to the eye's slant, its nostril is dropped, and a triangle of surface pinched at the
 corner of the beak is filled.
 
-China's panda is Twemoji's panda face (`panda.svg`, Twemoji by Twitter and contributors, CC BY 4.0,
-https://github.com/jdecked/twemoji): its dark shapes are cut, the ears whole, the eyes left standing, and an
-outline is added round the face, which the emoji shows only by colour. Reading an SVG with circles and relative
-paths needs the svgelements package in the print3d venv.
+China's middle is 福 (good fortune) brushed in Ma Shan Zheng, an SIL Open Font License calligraphy font from
+Google Fonts kept in `fonts/` with its licence; drawn pandas did not read well. Its strokes are widened only
+0.05 mm, which keeps the brush detail and leaves almost every stroke 0.8 mm or wider.
 
 A small ฿ or ¢ has its bar crossing the letter's counters, which close into specks at label size. The sign is
 cut as the font's letter with the bar showing above and below it, and the letter is not widened.
