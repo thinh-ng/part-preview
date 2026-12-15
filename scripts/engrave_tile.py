@@ -22,8 +22,9 @@ FRAME = 1.0                     # groove width round ribs and islands, wide enou
 CORNER_CUT = 5.0                # chamfered corner top left: which way up the tile is
 # owner: the label is not part of the test; small and raised, on a thin strip below the rows. Its top stays under
 # the test face, so topmost-only ironing still irons the test face.
-LABEL_TEXT = 2.5
-LABEL_LINES = 2
+LABEL_TEXT = 2.2
+LABEL_LINES = 1
+LABEL_BOLD = 0.08               # per side: the font's ~0.3 mm strokes at this size grow to one line width
 LABEL_BAND = LABEL_LINES * LABEL_TEXT * 1.6 + 2.0
 STRIP = 0.8                     # strip thickness, 8 layers
 RAISE = 0.4                     # text height on the strip
@@ -143,7 +144,7 @@ def tile(label: str = "") -> mf.Manifold:
             raise ValueError(f"label line '{line}' is wider than the tile")
         y = -h / 2 + 1.0 + (LABEL_LINES - 1 - k) * LABEL_TEXT * 1.6
         raised.append(mf.CrossSection([r + [-wide / 2, y] for r in rings], mf.FillRule.EvenOdd)
-                      .extrude(RAISE + 0.01).translate([0, 0, STRIP - 0.01]))
+                      .offset(LABEL_BOLD, mf.JoinType.Round, circular_segments=12).extrude(RAISE + 0.01).translate([0, 0, STRIP - 0.01]))
     split = -h / 2 + LABEL_BAND
     rows = _to_cs(outline.intersection(shp_box(-w, split, w, h))).extrude(THICK)
     strip = _to_cs(outline.intersection(shp_box(-w, -h, w, split + 0.01))).extrude(STRIP)

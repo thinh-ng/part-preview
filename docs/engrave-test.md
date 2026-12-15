@@ -12,8 +12,8 @@ a dot is a hole, and a stroke ending in a point is a V groove. Each row steps on
 large, left to right. The row number is the count of square pits in the left margin; the chamfered
 corner is top left.
 
-Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and IRONED or
-NO IRON. The label is not part of the test: 2.5 mm text raised 0.4 mm on a 0.8 mm strip, its top under the
+Below the rows, each tile names how it was printed: PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and ironed or
+not ironed. The label is not part of the test: 2.2 mm text, strokes widened to one line width, raised 0.4 mm on a 0.8 mm strip, its top under the
 test face, so topmost-only ironing still irons the test face. Each tile is 62 x 98 x 1.4 mm, thin to save
 filament: the deepest groove is 0.7 mm, the holders' depth, over a 0.7 mm floor.
 
