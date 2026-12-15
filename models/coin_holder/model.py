@@ -42,13 +42,13 @@ STYLE = {
     # owner: the printed holder was a bit loose at overlap 0.7 (1.0 was hard to pull out); the rims stay as
     # printed, so the overlap alone makes it tighter
     # owner: top and bottom rims 0.8 mm, as on the Taiwan test that felt right
-    # owner: the text matters less than a narrow plate, but each cradle keeps its number: numbers without the
-    # sign, moved out to the ends; nothing on the back
+    # owner: the text matters less than a narrow plate, but each cradle keeps its label, moved out to the ends;
+    # nothing on the back
     "Thailand": dict(rim=3.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.0, label_weight=0.15,
                      rims={"10": 2.6, "5": 2.1, "2": 1.8, "1": 1.4},
                      test_values=dict(rims={"10": 2.9, "5": 2.1, "2": 1.8, "1": 1.4}),   # the 2-coin test as printed
                      front=FRONT.index("Animal"), back=BACK.index("None"),
-                     labels=LABELS.index("Moved out"), label_sign=0, test_coin=0),   # test print: the largest coin's cradle
+                     labels=LABELS.index("Moved out"), test_coin=0),   # test print: the largest coin's cradle
     # 臺灣 has too many strokes for the bed face, where the 0.2 mm widening merges them; the top face prints them
     # clean. owner: nothing on the back, for simplicity; the middle between facing cradles was too wide, so the
     # labels moved out
@@ -58,10 +58,9 @@ STYLE = {
     # grooves were under 0.8 mm (2 line widths); widened 0.15 mm per side, 2 % are
     "Taiwan": dict(rim=4.0, lip_bottom=0.8, top_skin=0.8, raised_floor=0, overlap=0.8, top_weight=0.15, label_weight=0.2,
                    rims={"50": 2.6, "10": 2.6, "5": 1.8, "1": 1.4},
-                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small), numbers
-                   # without the sign at the ends
+                   # owner: narrow plate over text: Taipei 101 in the middle (臺灣 too dense that small)
                    front=FRONT.index("Landmark"), back=BACK.index("None"),
-                   labels=LABELS.index("Moved out"), label_sign=0,
+                   labels=LABELS.index("Moved out"),
                    test_coin=1,    # owner: test print the smallest coin's cradle, the narrowest rim
                    test_values=dict(rim_overhang=80.0)),   # owner: test printed without support, rim underside sloped
 }
@@ -163,7 +162,7 @@ def cradles(p: dict, extra: float = 0.0) -> tuple[list[dict], dict]:
             by = math.sqrt((r + BUMP_R - pre) ** 2 - bx ** 2) - RADIAL_CLEAR
             e = by + BUMP_R + BUMP_EDGE                           # cradle centre inside the edge
             lever = min(arm_len, by + mid * max_sweep)
-            cradle = dict(key=k, label=label(land, k), label_sign=int(p["label_sign"]), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
+            cradle = dict(key=k, label=label(land, k), colour=c["colour"], r=r, rc=rc, rl=r - rim, e=e, ri=ri,
                           ro=ro, mouth=r - ov, bx=bx, by=by, xs=ro, depth=e + rc, raise_floor=raise_floor,
                           stack=stack[k], n=count[k], t=c["t"], arm_len=lever, t_arm=t_arm, slit=slit,
                           overlap=ov, stack_slot=slot, slope_h=slope_h, rim=rim,
@@ -605,7 +604,7 @@ def _labels(cs: list[dict], shift: float = 0.0) -> list[tuple[list[np.ndarray], 
     from below the coin: positive towards the ends, negative towards the middle."""
     out, mid = [], _spine_y(cs)
     for c in cs:
-        mark = Mark(_text_rings(c["label"] if c["label_sign"] else c["key"], LABEL_H))
+        mark = Mark(_text_rings(c["label"], LABEL_H))
         scale = LABEL_H / mark.size[1]
         x = c["x"] + shift * math.copysign(1.0, c["x"])
         y = mid + c["sign"] * (LABEL_H + MOTIF_MARGIN) / 2
