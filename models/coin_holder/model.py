@@ -412,7 +412,7 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
               fills: tuple[tuple[float, float, float], ...] = ()) -> Mark:
     """The parts of a layered SVG (absolute M, L, C, Z paths, painted in order) left showing in one colour.
     recolour repaints paths by their index first, to drop or merge detail too fine to print; islands (x, y, r in
-    SVG units, and "half" for the lower half only) are left uncut, for detail drawn bigger than the SVG has it; the
+    SVG units, and an angle for the half below a flat side at that tilt) are left uncut, for detail drawn bigger than the SVG has it; the
     surface inside fills (x, y, r) is cut, to close a sliver pinched between strokes."""
     def outline(d: str) -> Polygon:
         toks, pts, cur, cmd, i = re.findall(r"[MLCZ]|-?\d+\.?\d*", d), [], None, None, 0
@@ -438,9 +438,12 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
     paths = [((recolour or {}).get(k, m.group(1).lower()), outline(m.group(2)))
              for k, m in enumerate(re.finditer(r'<path fill="(#[0-9a-fA-F]{6})" d="([^"]+)"', text))]
     shown = [g.difference(unary_union([h for _, h in paths[k + 1:]])) for k, (c, g) in enumerate(paths) if c == colour]
-    def island(x, y, r, *half):
+    def island(x, y, r, half_angle=None):
         disc = Point(x, -y).buffer(r, quad_segs=24)
-        return disc.intersection(shp_box(x - r, -y - r, x + r, -y)) if half else disc
+        if half_angle is None:
+            return disc
+        lower = affinity.rotate(shp_box(x - 2 * r, -y - 2 * r, x + 2 * r, -y), half_angle, origin=(x, -y))
+        return disc.intersection(lower)   # flat side tilted half_angle degrees, rising to the right
     shape = unary_union(shown + [Point(x, -y).buffer(r) for x, y, r in fills])
     return Mark(shape=shape.difference(unary_union([island(*i) for i in islands])))
 
@@ -448,8 +451,9 @@ def _svg_mark(name: str, colour: str, recolour: dict[int, str] | None = None,
 # owner's SVG, its dark layer. owner: the eye (path 7) cut whole around a half-round pupil, flat under the brow
 # like an eagle's; the nostril (6) dropped; the highlight on top of the beak (3) cut with the outline around it; the
 # small triangle of surface at the corner of the beak filled
+EYE_TILT = math.degrees(math.atan2(147 - 110, 354 - 296))   # the eye's upper edge in the SVG, (296, 147) to (354, 110)
 DRAWINGS = {"Bald eagle": lambda: _svg_mark("eagle.svg", "#0b1118", {3: "#0b1118", 6: "#ffffff", 7: "#0b1118"},
-                                            ((330, 134, 34, "half"),), ((322, 228, 12),)),
+                                            ((330, 136, 34, EYE_TILT),), ((322, 228, 12),)),
             "Elephant": _elephant, "Temple roof": _temple, "Formosan black bear": _bear, "Taipei 101": _taipei_101}
 
 
