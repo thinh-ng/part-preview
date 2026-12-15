@@ -101,7 +101,8 @@ SINGLE_CATCH = 0.4              # design choice: a lone coin tilted as far as it
 SEP_T = 0.6                     # owner: separator tabs splitting a slot too tall for a lone coin
 SEP_REACH = 0.6                 # design choice: over the coin edge; a coin under the tabs tilts ~8°, its edge moves in <0.1 mm
 SEP_ROUND = SEP_T / 2           # owner: flat tabs, only the edge over the coin rounded so it isn't sharp
-SEP_TAB = 3.0                   # owner: one small bump on each side wall, where a rolling coin's edge rises
+SEP_TAB = 3.0                   # owner: small bumps, not a full ring
+SEP_ANGLES = (0, 180)           # bump centres round the wall, degrees: 0 and 180 the side walls, 270 the back
 STACK_CLEAR = 0.20              # owner: as thin as possible; margin over the owner's stack measurement
 SLIT_MIN = 1.0                  # design choice: slit behind each arm, and 0.4 mm wider than the overlap
 RIM_CORNER = 1.5                # owner: the rim corners beside the bumps looked sharp in the slicer
@@ -698,7 +699,7 @@ def _separator(c: dict, size: dict) -> mf.Manifold | None:
     ring = ring.intersection(shp_box(-rc - 1, -rc - 1, rc + 1, y_end))
     half = SEP_TAB / r / 2
     sides = [Polygon([(0, 0)] + [((rc + 2) * math.cos(a + d), (rc + 2) * math.sin(a + d))
-                                 for d in np.linspace(-half, half, 6)]) for a in (0.0, math.pi)]
+                                 for d in np.linspace(-half, half, 6)]) for a in map(math.radians, SEP_ANGLES)]
     bumps = ring.intersection(unary_union(sides))
     tabs = bumps.buffer(-SEP_ROUND, quad_segs=8).buffer(SEP_ROUND, quad_segs=8)
     tabs = tabs.union(bumps.difference(Point(0, 0).buffer(rc - 0.1, quad_segs=32)))   # keep the root on the wall
