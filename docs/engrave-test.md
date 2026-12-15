@@ -13,25 +13,31 @@ property from small to large, left to right. Rows read left to right and top to 
 share a line where they fit, so the tile stays a small rectangle.
 
 ```
-Line  Row  Property                                       Values, left to right
-1     A    sample text 5 mm tall                          Ag8  ไทย  書鬱  あ
-2     B    sample text 4 mm tall, the coin holder labels  same
-      F    0.8 mm groove, depth                           0.3 0.4 0.5 0.7 mm
-3     C    sample text 3 mm tall                          same
-      J    V groove, tip angle                            10 15 20 30 45°
-4     D    groove along Y                                 0.3 0.4 0.5 0.6 0.7 0.8 1.0 1.2 mm
-      E    0.8 mm grooves, the rib between them widening  0.3 0.4 0.5 0.6 0.8 1.0 1.2 1.5 mm
-5     G    groove along X                                 0.3 to 1.2 mm, as D
-6     H    groove at 45°                                  0.3 to 1.2 mm, as D
-7     I    0.8 mm ring groove round an island, diameter   0.4 0.6 0.8 1.0 1.5 2.0 mm
-      K    round hole, diameter                           0.4 0.6 0.8 1.0 1.2 1.5 2.0 mm
-4     L    0.8 mm strokes meeting                         T and X junctions (after D and E)
-5     M    pair of 0.8 mm dots, gap between them          0.3 0.5 0.8 mm (after G)
-6     N    thin ring groove round a 0.8 mm island         stroke 0.4 0.5 0.6 mm (after H)
+Line  Row  Property                                             Values, left to right
+1     A    sample text 5 mm tall                                ệ8ü  ไทย  書鬱  あ
+2     B    sample text 4 mm tall, the coin holder labels        same
+      F    0.8 mm groove, depth                                 0.3 0.4 0.5 0.7 mm
+3     C    sample text 3 mm tall                                same
+      J    straight stroke tapering to a point, tip angle       10 15 20 30 45°
+4     D    vertical stroke (l, 1, H)                            0.3 0.4 0.5 0.6 0.7 0.8 1.0 1.2 mm
+      E    0.8 mm strokes side by side (m, 川), gap             0.3 0.4 0.5 0.6 0.8 1.0 1.2 1.5 mm
+      L    strokes meeting (T, E, 十)                            T and X junctions
+5     G    horizontal stroke (-, 二)                             0.3 to 1.2 mm, as D
+      M    two 0.8 mm dots side by side (ü, ไ), gap             0.3 0.5 0.8 mm
+6     H    straight diagonal stroke (/, A, X)                   0.3 to 1.2 mm, as D
+      N    thin round stroke round a 0.8 mm counter             stroke 0.4 0.5 0.6 mm
+7     I    0.8 mm round stroke round a counter (o, 8, ฿)        counter 0.4 0.6 0.8 1.0 1.5 2.0 mm
+      K    dot (i, ., Thai and Japanese marks)                  0.4 0.6 0.8 1.0 1.2 1.5 2.0 mm
+8     O    curved stroke tapering to a point (丿, 人, brush)     start width 0.6 0.8 1.0 mm
+      P    open 0.8 mm curve (C, c, S), inner radius            0.3 0.6 1.0 mm
+      Q    two strokes from one point (Λ, V, 人): wedge between  15 30 45°
+      R    accent over a stroke (é, ệ, ữ), gap                  0.3 0.5 0.8 mm
+9     S    square counter (口, 日), counter side                0.4 0.6 0.8 1.0 1.5 mm
+      T    short stroke (丶, dash, comma), length               0.4 0.6 0.8 1.2 mm
+      U    stroke beside an edge (label beside a cradle), gap   0.4 0.6 0.8 1.2 mm
 ```
 
-Rows are engraved 0.7 mm, the coin holder's depth, except F. Features sit 1.5 mm apart, wider than any
-rib under test. The sample text checks the rules on real
+Rows are engraved 0.7 mm, the coin holder's depth, except F. Features sit 1.2 mm apart; row E tests closer gaps. The sample text checks the rules on real
 fonts (Segoe UI, Leelawadee UI, Microsoft YaHei and Yu Gothic, all bold) and is not widened. The text is sized by its full
 height, the way the coin holder's 4 mm labels measure about 4 mm.
 
@@ -42,7 +48,12 @@ not carry over to Thai, Chinese or symbols. This tile steps the properties inste
 Below the rows, each tile names how it was printed in one line: PETG, 0.4 nozzle, 0.1 mm layers, 4
 walls, and ironed or not ironed. The label is not part of the test: 1.8 mm semibold text raised
 0.4 mm on a 0.4 mm strip, its top under the test face, so topmost-only ironing still irons the test face.
-Each tile is about 45 x 39 x 1.0 mm.
+Each tile is about 45 x 49 x 1.0 mm.
+
+## Not covered
+
+Raised text, text on side walls or the bed face, and colour changes are not on the tile; each needs its
+own test.
 
 ## Reading it
 

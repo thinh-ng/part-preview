@@ -19,9 +19,9 @@ LINE = 3.0                      # groove length
 SHORT = 2.5                     # length of the grooves along X
 STROKE = 0.8                    # groove width round ribs and islands: two line widths
 GAP = 1.6                       # plastic between rows
-FEATURE_GAP = 1.5               # plastic between neighbouring features: wider than any rib under test
+FEATURE_GAP = 1.2               # plastic between neighbouring features: no rib under test is wider
 SIDE_GAP = 2.0                  # between two rows sharing a line, wider than FEATURE_GAP so the two read apart
-LINES = ["A", "BF", "CJ", "DEL", "GM", "HN", "IK"]   # rows side by side where two fit the width
+LINES = ["A", "BF", "CJ", "DEL", "GM", "HN", "IK", "OPQR", "STU"]   # rows side by side where two fit the width
 EDGE = 1.5                      # plastic from a feature to the tile edge
 # owner: the tile's area is filament and time; each row is a strip only as long as its own features, so the
 # outline steps on the right
@@ -32,7 +32,7 @@ LABEL_STRIP = 0.4               # the label's strip is this thick, so the label'
 FONTS = {"latin": "C:/Windows/Fonts/segoeuib.ttf", "thai": "C:/Windows/Fonts/LeelaUIb.ttf",
          "chinese": "C:/Windows/Fonts/msyhbd.ttc", "japanese": "C:/Windows/Fonts/YuGothB.ttc",
          "label": "C:/Windows/Fonts/seguisb.ttf"}
-SAMPLES = [("Ag8", "latin"), ("ไทย", "thai"), ("書鬱", "chinese"), ("あ", "japanese")]   # open, looped, dense
+SAMPLES = [("ệ8ü", "latin"), ("ไทย", "thai"), ("書鬱", "chinese"), ("あ", "japanese")]   # open, looped, dense
 
 ROWS = [   # key, what, kind, values; keys in reading order, left to right and top to bottom
     ("A", "sample text, 5 mm tall", "text", 5.0),
@@ -49,6 +49,13 @@ ROWS = [   # key, what, kind, values; keys in reading order, left to right and t
     ("L", "0.8 mm strokes meeting: T and X junctions", "junction", ["T", "X"]),
     ("M", "pair of 0.8 mm dots, gap between them (diacritics)", "dots", [0.3, 0.5, 0.8]),
     ("N", "thin ring groove round a 0.8 mm island, stroke width", "thin_ring", [0.4, 0.5, 0.6]),
+    ("O", "curved stroke tapering to a point (brush sweep, 人 丿), start width", "sweep", [0.6, 0.8, 1.0]),
+    ("P", "open 0.8 mm curve (C), inner radius", "arc", [0.3, 0.6, 1.0]),
+    ("Q", "two 0.8 mm strokes meeting at an angle (Λ, V, 人 top): plastic wedge between", "acute", [15, 30, 45]),
+    ("R", "accent mark over a 0.8 mm stroke (é, ü, Vietnamese ệ ữ), gap between", "accent", [0.3, 0.5, 0.8]),
+    ("S", "square counter: 0.8 mm square groove round a square island (口 日), island side", "square", [0.4, 0.6, 0.8, 1.0, 1.5]),
+    ("T", "short 0.8 mm stroke (丶, dash, comma), length", "short", [0.4, 0.6, 0.8, 1.2]),
+    ("U", "0.8 mm groove beside an edge (a through slot), plastic between", "edge", [0.4, 0.6, 0.8, 1.2]),
 ]
 
 
@@ -72,6 +79,32 @@ def _feature(kind: str, v: float, x: float):
     if kind == "dots":
         offset = (STROKE + v) / 2
         return unary_union([Point(x + s * offset, 0).buffer(STROKE / 2, quad_segs=24) for s in (-1, 1)])
+    if kind == "sweep":   # a 丿-like stroke: curving down to the right, full width at the top, a point at the end
+        t = np.linspace(0, 1, 40)[:, None]
+        p0, p1, p2 = np.array([0.0, LINE / 2]), np.array([0.2, -0.6]), np.array([2.0, -LINE / 2])
+        c = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t ** 2 * p2
+        d = np.gradient(c, axis=0)
+        n = np.column_stack([-d[:, 1], d[:, 0]]) / np.linalg.norm(d, axis=1)[:, None]
+        half = (v / 2) * (1 - t)
+        return translate(Polygon(np.vstack([c + n * half, (c - n * half)[::-1]])), x, 0)
+    if kind == "arc":   # a C: ring with its right quarter open
+        outer = v + STROKE
+        ring = Point(x, 0).buffer(outer, quad_segs=32).difference(Point(x, 0).buffer(v, quad_segs=32))
+        return ring.difference(Polygon([(x, 0), (x + 2 * outer, outer * 1.2), (x + 2 * outer, -outer * 1.2)]))
+    if kind == "acute":   # two strokes from one top point, `v` degrees apart
+        legs = [rotate(shp_box(x - STROKE / 2, LINE / 2 - LINE, x + STROKE / 2, LINE / 2), side * v / 2,
+                       origin=(x, LINE / 2 - STROKE / 2)) for side in (-1, 1)]
+        return unary_union(legs)
+    if kind == "accent":   # a letter's 0.8 mm stem with a short 0.6 mm slanted mark `v` above it
+        stem = shp_box(x - STROKE / 2, -LINE / 2, x + STROKE / 2, LINE / 2 - 1.2 - v)
+        mark = rotate(shp_box(x - 0.6, -0.3, x + 0.6, 0.3), 30, origin=(x, 0))
+        mark = translate(mark, 0, (LINE / 2 - 1.2) - mark.bounds[1])
+        return stem.union(mark)
+    if kind == "square":
+        half = v / 2 + STROKE
+        return shp_box(x - half, -half, x + half, half).difference(shp_box(x - v / 2, -v / 2, x + v / 2, v / 2))
+    if kind == "short":
+        return shp_box(x - STROKE / 2, -v / 2, x + STROKE / 2, v / 2)
     if kind == "thin_ring":
         return Point(x, 0).buffer(0.4 + v, quad_segs=32).difference(Point(x, 0).buffer(0.4, quad_segs=32))
     if kind == "wedge":   # tip at the bottom; how far up the tip fills in shows where a sharp corner closes
@@ -107,6 +140,14 @@ def _row(kind: str, values) -> tuple[list, float, float]:
             rings += [r + [x, 0] for r in placed]
             x += max(r[:, 0].max() for r in placed) + 1.5
         return [(mf.CrossSection(rings, mf.FillRule.EvenOdd), RECESS)], x - 1.5, values
+    if kind == "edge":   # each groove with a through slot `v` to its right: an edge, as a cradle wall beside a label
+        cuts, x = [], 0.0
+        for v in values:
+            cuts += [(shp_box(x, -LINE / 2, x + STROKE, LINE / 2), RECESS),
+                     (shp_box(x + STROKE + v, -LINE / 2, x + STROKE + v + 1.0, LINE / 2), THICK + 1)]
+            x += STROKE + v + 1.0 + FEATURE_GAP
+        x0, y0, x1, y1 = unary_union([c for c, _ in cuts]).bounds
+        return [(_to_cs(translate(c, -x0, -y0)), d) for c, d in cuts], x1 - x0, y1 - y0
     if kind == "ribs":   # one groove more than ribs, each rib the next value wide
         xs = np.concatenate([[0.0], np.cumsum([STROKE + v for v in values])])
         shapes = [shp_box(x, -LINE / 2, x + STROKE, LINE / 2) for x in xs]
