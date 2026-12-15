@@ -176,10 +176,13 @@ def render_png(meshes, size, colour, plate=False):
         return path.read_bytes()
 
 
-tile = mesh_of(engrave_tile.tile())
-width = tile.extents[0]
-parts = [("ironed", tile, BED / 2 - (width + GAP) / 2, BED / 2),
-         ("not ironed", tile.copy(), BED / 2 + (width + GAP) / 2, BED / 2)]
+SETTINGS = (f"PETG\n0.4 NOZZLE\n{PRINT_OVERRIDES['layer_height']} LAYER\n"   # owner: the tile names its filament
+            f"{PRINT_OVERRIDES['wall_loops']} WALLS")                          # and print settings
+ironed = mesh_of(engrave_tile.tile(SETTINGS + "\nIRONED"))
+plain = mesh_of(engrave_tile.tile(SETTINGS + "\nNO IRON"))
+width = ironed.extents[0]
+parts = [("ironed", ironed, BED / 2 - (width + GAP) / 2, BED / 2),
+         ("not ironed", plain, BED / 2 + (width + GAP) / 2, BED / 2)]
 for name, mesh, cx, cy in parts:
     lo, hi = mesh.bounds[0][:2] + [cx, cy], mesh.bounds[1][:2] + [cx, cy]
     assert lo.min() >= 10 and hi.max() <= BED - 10, f"{name} is closer than 10 mm to the plate edge"

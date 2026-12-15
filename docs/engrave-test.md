@@ -12,6 +12,9 @@ a dot is a hole, and a stroke ending in a point is a V groove. Each row steps on
 large, left to right. The row number is the count of square pits in the left margin; the chamfered
 corner is top left.
 
+The bottom face of each tile names how it was printed, mirrored to read when the tile is turned over:
+PETG, 0.4 nozzle, 0.1 mm layers, 4 walls, and IRONED or NO IRON.
+
 ```
 Row  Property                                   Values, left to right
 A    groove along Y                             0.3 0.4 0.5 0.6 0.7 0.8 1.0 1.2 mm
